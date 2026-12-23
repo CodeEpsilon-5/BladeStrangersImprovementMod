@@ -55,7 +55,7 @@ std::vector<Aside> g_aside;
 uint32_t g_newest_save = 0;
 uint32_t& (*g_tick_counter)() = nullptr;
 struct {
-    uint32_t aside, continued, ended, new_data, over, repeated;
+    uint32_t aside, continued, ended, new_data, over, repeated, short_of_refs;
 } g_counts = {};
 
 class Lock {
@@ -69,13 +69,21 @@ private:
 };
 auto Manager() -> uintptr_t { return Word(Rva(addr::kSoundManagerPtr)); }
 auto SoundLock() -> uintptr_t { return Manager() + addr::kSoundManagerLockOffset; }
+// Every voice once.
+auto Voices() -> std::vector<uintptr_t> {
+    std::vector<uintptr_t> voices;
+    if (!Manager()) return voices;
+    for (uint32_t i = 0; i < addr::kSoundVoiceCount; ++i)
+        if (uintptr_t voice = Word(Manager() + addr::kSoundVoicesOffset + i * 4)) voices.push_back(voice);
+    std::sort(voices.begin(), voices.end());
+    voices.erase(std::unique(voices.begin(), voices.end()), voices.end());
+    return voices;
+}
 auto Channel(uint32_t index) -> uintptr_t { return Word(Manager() + addr::kSoundChannelsOffset + index * 4); }
 
-void AddRefs(uintptr_t data, int n) {
+void AddRef(uintptr_t data) {
     Lock lock(Rva(addr::kRefCountLock));
-    int32_t& refs = reinterpret_cast<int32_t&>(Word(data + 4));
-    // Never the last one: too many only leaks, too few deletes a sound that is in use.
-    refs = n < 0 ? std::max<int32_t>(refs + n, 1) : refs + n;
+    ++Word(data + 4);
 }
 
 // Drops the caller's reference the way the game does.
@@ -103,14 +111,14 @@ void End(Aside& aside) {
     }
     Word(aside.state + kStateData) = 0;
     AsPointer<void(__fastcall*)(uintptr_t, void*, int)>(Rva(addr::kVoiceStateDelete))(aside.state, nullptr, 0);
-    if (aside.data) AddRefs(aside.data, -2);
+    if (aside.data) ReleaseSound(aside.data, 2);
 }
 
 // Gives the running sound to this channel. The game's caller expects one reference less.
 void Continue(Aside& aside, uintptr_t voice, uintptr_t data) {
     AsPointer<void(__fastcall*)(uintptr_t, void*, int)>(Rva(addr::kVoiceStop))(voice, nullptr, 0);
-    AddRefs(data, 2 - 1);
-    if (aside.data) AddRefs(aside.data, -2);
+    AddRef(data);
+    if (aside.data) ReleaseSound(aside.data, 2);
     for (const Part& part : kSoundParts)
         std::memcpy(AsPointer<void*>(voice + part.offset), aside.voice + part.offset, part.size);
     Word(aside.state + kStateData) = uint32_t(data);
@@ -217,6 +225,46 @@ auto SoundsInit(uint32_t& (*tick_counter)()) -> bool {
 
 void SoundsAfterSave(uint32_t number) { g_newest_save = number; }
 
+auto SoundRefs() -> std::vector<uintptr_t> {
+    std::vector<uintptr_t> refs;
+    for (uintptr_t voice : Voices()) {
+        if (uintptr_t data = Word(voice + kVoiceData)) refs.push_back(data);
+        if (uintptr_t state = Word(voice + kVoiceState))
+            if (uintptr_t data = Word(state + kStateData)) refs.push_back(data);
+    }
+    for (const Aside& aside : g_aside)
+        if (aside.state && aside.data) refs.insert(refs.end(), 2, aside.data);
+    return refs;
+}
+
+auto SoundStates() -> std::vector<uintptr_t> {
+    std::vector<uintptr_t> states;
+    for (uintptr_t voice : Voices())
+        if (uintptr_t state = Word(voice + kVoiceState)) states.push_back(state);
+    for (const Aside& aside : g_aside)
+        if (aside.state) states.push_back(aside.state);
+    return states;
+}
+
+void ReleaseSound(uintptr_t data, uint32_t n) {
+    {
+        Lock lock(Rva(addr::kRefCountLock));
+        uint32_t& refs = Word(data + 4);
+        if (refs > n) {
+            refs -= n;
+            return;
+        }
+        // Fewer than there should be: a sound that is never deleted is better than one deleted while in use.
+        if (refs < n) {
+            refs = std::max(refs, 1u);
+            ++g_counts.short_of_refs;
+            return;
+        }
+        refs = 1;
+    }
+    Release(data);
+}
+
 void SoundsBeforeLoad(uint32_t target, bool (*was_saved)(uintptr_t)) {
     // Sounds still set aside by an earlier load: their data may not survive this one.
     std::erase_if(g_aside, [&](Aside& aside) {
@@ -290,6 +338,7 @@ void LogSounds() {
     Log("  sounds: %u set aside by loads (%u with data newer than the save), %u continued, %u ended; %u were already "
         "over, %u of them not repeated", g_counts.aside, g_counts.new_data, g_counts.continued, g_counts.ended,
         g_counts.over, g_counts.repeated);
+    if (g_counts.short_of_refs) Log("  sounds: %u had FEWER references than expected", g_counts.short_of_refs);
     g_counts = {};
 }
 

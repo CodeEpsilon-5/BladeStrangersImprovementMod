@@ -36,7 +36,7 @@ The tests run on Linux, without the game. They need `g++`, and the ones with `-m
 
 ```sh
 tests/online_round_test.sh  # two simulated PCs play rounds over a bad connection; needs the build folder
-for name in copy_around gpu_objects joystick_slots lock_state page_store rematch_vote; do
+for name in copy_around gpu_objects joystick_slots lock_state page_store rematch_vote sound_refs; do
     g++ -std=c++20 -O1 -Isrc tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
 done
 g++ -m32 -std=c++20 -Isrc tests/shared_state_test.cpp src/shared_state.cpp -o /tmp/bsim_test && /tmp/bsim_test

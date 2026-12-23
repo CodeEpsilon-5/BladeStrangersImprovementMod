@@ -49,27 +49,27 @@ PLAY ONLINE
 WHAT HAS BEEN TESTED
 
 This version was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches (six
-rounds) with rollback, one of them a rematch, at a ping of about 90 to 100 ms, without a desync or a crash.
+rounds) with rollback, two of them rematches, at a ping of about 90 to 100 ms, without a desync. After the last
+match, the game crashed on the Windows PC (see the known problems below).
 
-Versions 0.4.3 and 0.4.5 were played the same way between a Windows PC with Intel graphics and a Linux PC with
-NVIDIA graphics: five matches (eleven rounds) at a ping of about 30 to 40 ms. Before that, a test build was
-played by three people on Linux, with one of them watching each round.
+Version 0.4.7 was played the same way, without a desync or a crash. So were versions 0.4.5 and 0.4.3, with a
+Windows PC with Intel graphics at a ping of about 30 to 40 ms. Before that, a test build was played by three
+people on Linux, with one of them watching each round.
 
 Nobody has tested these with any version, as far as we know:
 - The Steam Deck.
 - Rollback with AMD graphics.
-- Slower PCs. They may stutter during rollbacks: on both Windows PCs above, the slowest frame took 16.9 ms,
-  just over the 16.7 ms that the game has for each.
+- Slower PCs. They may stutter during rollbacks. The game has 16.7 ms for each frame. The slowest one on
+  Windows took 8.3 ms with this version, but 16.9 ms with earlier ones.
 - Connections with a ping well above 100 ms.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.
 - Two spectators at the same time.
 
 Known problems:
-- When a sound ends just before a rollback, the mod can keep its data in memory until you close the game. In
-  a very long session, the game could run out of memory and freeze. That hasn't been seen with this mod, and
-  how much memory it takes hasn't been measured. Restarting the game now and then avoids it. A fix is
-  planned for 0.4.8.
+- The game can crash right after a match, when both players leave at almost the same time. That was seen once,
+  after the last match. The cause is in the game's own network code, and earlier versions of the mod can crash
+  there too. A fix is planned for a later version.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.
 - A match followed by a rematch skips the result screen, so the game's own win and loss records

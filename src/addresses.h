@@ -42,6 +42,7 @@ constexpr uint32_t kSoundFadeList = 0x5EA7E8;
 constexpr uint32_t kSoundVoicesOffset = 0x88;  // sound manager: 32 voice pointers
 constexpr uint32_t kSoundVoiceCount = 32;
 constexpr uint32_t kSoundDataVtable = 0x565270;
+constexpr uint32_t kSoundDataInUse = 0x61F00C;  // how many RSoundData exist: a count of the pool they come from
 // Character voice lines: 32 slots of 0x18 bytes, +0 = RSoundData. A slot is freed (0x697870)
 // only when its sound's play count (+0x40) is 0; with no free slot a line isn't played (0x697B90).
 constexpr uint32_t kVoiceSlots = 0x61DB70;

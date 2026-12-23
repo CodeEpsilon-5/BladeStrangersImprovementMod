@@ -35,6 +35,7 @@ struct LoadParts {
     double sounds = 0, find = 0, write = 0, graphics = 0;
     double locks = 0;  // part of write: finding the locks to leave alone
     int locks_checked = 0;
+    double pages = 0, sound_counts = 0;  // parts of write too
 };
 // Finding changed pages, in the last save or load: the time to ask the system which pages were
 // written, how many it named, and (saves only) how many really changed.
@@ -45,6 +46,7 @@ struct DirtyStats {
 auto LastDirtyStats() -> DirtyStats;
 auto LastLoadParts() -> LoadParts;   // how long the last one took, without the checks
 auto NowMs() -> double;
+void LogMemoryUse();  // the game's heaps, and what loads did to sound data since the last call
 // Every C++ object (by its vtable) in the saved Main heap.
 void ForEachSavedObject(const std::function<void(uintptr_t, const char* cls)>& visit);
 // Whether saves include this address.

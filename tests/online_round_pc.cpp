@@ -54,6 +54,7 @@ bool TrySaveState(size_t keep) {
 }
 double LastNetworkWaitMs() { return 0; }
 DirtyStats LastDirtyStats() { return {}; }
+void LogMemoryUse() {}
 auto LastLoadParts() -> LoadParts { return {}; }
 bool LoadState(size_t back) {
     if (back >= g_saves.size()) return false;

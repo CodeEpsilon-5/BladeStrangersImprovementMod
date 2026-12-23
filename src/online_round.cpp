@@ -255,8 +255,9 @@ void LogRound(const char* why) {
         const LoadParts& parts = cost.load_parts;
         if (cost.load > 0)
             Log("round:     loading: %.2f sounds, %.2f asking which pages were written, %.2f finding what changed, "
-                "%.2f checking %d locks, %.2f writing, %.2f textures", parts.sounds, cost.ask, parts.find - cost.ask,
-                parts.locks, parts.locks_checked, parts.write - parts.locks, parts.graphics);
+                "%.2f checking %d locks, %.2f writing (%.2f memory, %.2f sound counts), %.2f textures", parts.sounds, cost.ask, parts.find - cost.ask,
+                parts.locks, parts.locks_checked, parts.write - parts.locks, parts.pages, parts.sound_counts,
+                parts.graphics);
     }
     if (g_stats.skipped_saves) Log("round:   %d saves put off because the network thread was busy", g_stats.skipped_saves);
     Log("round:   %d rollbacks, %d ticks replayed, longest %d; %d saves; waited on %d ticks, slowed down on %d; input delay %d",
@@ -266,6 +267,7 @@ void LogRound(const char* why) {
     Log("round:   ping %.0f ms, jitter %.1f; %.1f KB/s sent, %.1f received", net.avg_ping, net.jitter, net.kb_sent, net.kb_received);
     Log("round:   %s: %d desyncs reported", g_stats.desyncs ? "DIFFERENT" : "SAME", g_stats.desyncs);
     LogSounds();
+    LogMemoryUse();
     LogTextures();
     NetworkMemoryLog();
 }
@@ -454,6 +456,7 @@ void OnlineRoundTick(const std::function<void()>& tick) {
             SetVerbose(false);
             ForgetSaves();
             SaveState(1);  // the first one copies everything, so get it over with
+            LogMemoryUse();
         }
         if (NowMs() - g_since > kConnectMs) return native("no answer, the game's own netcode carries on", false);
     }

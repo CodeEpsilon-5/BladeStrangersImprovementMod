@@ -17,7 +17,7 @@ namespace bsr {
 struct OnlineRoundSetup {
     uint64_t peer;
     int local_player;   // 0 or 1
-    uint32_t round_id;  // the same on both sides, different for every round
+    uint32_t round_id;  // the same on both sides, different from the round before (they can repeat in a later match)
 };
 void OnlineRoundStart(const OnlineRoundSetup& setup);
 auto OnlineRoundRunning() -> bool;

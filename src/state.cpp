@@ -10,8 +10,10 @@
 #include <cstring>
 #include <deque>
 #include <map>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "addresses.h"
@@ -26,6 +28,7 @@
 #include "page_store.h"
 #include "pointer.h"
 #include "rtti.h"
+#include "sound_refs.h"
 #include "sounds.h"
 #include "voices.h"
 #include "watched_memory.h"
@@ -524,6 +527,7 @@ struct SaveInfo {
     LineWait line_wait;
     std::vector<uint32_t> frame;  // WinMain's stack frame (engine singletons)
     std::vector<uintptr_t> sounds;  // the sound data that was playing
+    std::vector<uintptr_t> sound_refs;  // the references to it (sound_refs.h)
     // Our block table before each change made after this save, first change per address.
     std::unordered_map<uintptr_t, Block> blocks_before;
 };
@@ -749,6 +753,7 @@ struct RefInfo {
     uint32_t vtable = 0;
     uint32_t live_rc = 0;  // refcount when scanned
     uintptr_t from = 0;    // one place that points to it
+    bool elsewhere = false;  // referenced from the audio heap, but not by a voice's state
 };
 using RefMap = std::unordered_map<uintptr_t, RefInfo>;
 
@@ -760,13 +765,18 @@ constexpr uint32_t kAppFirst = 0xD0, kAppEnd = 0x7D4;
 // GameApp::tick, so ticks we run ourselves must do the same.
 auto TickCounter() -> uint32_t& { return *AsPointer<uint32_t*>(g_app + 0x50); }
 
+// Since the last LogMemoryUse. `lowered` would have leaked before 0.4.8.
+struct {
+    uint32_t lowered = 0, ownerless = 0, unsure = 0;
+} g_sound_fixes;
+
 struct RootStats {
     size_t voices = 0, voices_outside = 0, states_outside = 0, audio_blocks = 0, words = 0;
 };
 
 // Runs on every load, so no Readable here: VirtualQuery is slow in heaps this big. The caller
 // knows that the root is readable, and restored memory always is.
-void ScanRoot(uintptr_t begin, uint32_t size, RefMap& out, RootStats& stats) {
+void ScanRoot(uintptr_t begin, uint32_t size, RefMap& out, RootStats& stats, bool elsewhere = false) {
     auto* words = AsPointer<const uint32_t*>(begin);
     for (uint32_t i = 0; i < size / 4; ++i) {
         uintptr_t value = words[i];
@@ -779,6 +789,7 @@ void ScanRoot(uintptr_t begin, uint32_t size, RefMap& out, RootStats& stats) {
         info.vtable = *AsPointer<const uint32_t*>(value);
         info.live_rc = ref_count;
         info.from = begin + i * 4;
+        info.elsewhere |= elsewhere;
     }
 }
 
@@ -790,11 +801,11 @@ void ScanAudioRefs(RefMap& out, RootStats& stats) {
     ScanRoot(mgr, addr::kSoundManagerLockOffset, out, stats);
     for (uint32_t i = 0; i < addr::kSoundVoiceCount; ++i) {
         uintptr_t voice = AsPointer<uint32_t*>(mgr + addr::kSoundVoicesOffset)[i];
-        if (!voice || !Readable(voice, 0x34)) continue;
+        if (!voice) continue;
         ++stats.voices;
         if (!Restored(voice)) { ++stats.voices_outside; ScanRoot(voice, 0x34, out, stats); }
         uintptr_t state = *AsPointer<uint32_t*>(voice + 0x28);
-        if (state && !Restored(state) && Readable(state, 0x38)) {
+        if (state && !Restored(state)) {
             ++stats.states_outside;
             ScanRoot(state, 0x38, out, stats);
         }
@@ -803,7 +814,13 @@ void ScanAudioRefs(RefMap& out, RootStats& stats) {
     std::vector<std::pair<uintptr_t, uint32_t>> blocks;
     for (auto& [user, block] : g_audio_blocks) blocks.push_back({user, std::min<uint32_t>(block.second, 0x10000)});
     LeaveCriticalSection(&g_heap_lock);
-    for (auto& [user, size] : blocks) { ++stats.audio_blocks; ScanRoot(user, size, out, stats); }
+    const std::vector<uintptr_t> states = SoundStates();
+    for (auto& [user, size] : blocks) {
+        ++stats.audio_blocks;
+        const bool state = std::any_of(states.begin(), states.end(),
+                                       [&](uintptr_t address) { return address >= user && address < user + size; });
+        ScanRoot(user, size, out, stats, !state);
+    }
 }
 
 // Whether this sound data, or the samples object it points to (same layout as far as we
@@ -1002,6 +1019,7 @@ auto Save(size_t keep, bool may_skip = false) -> bool {
     save.line_wait = CurrentLineWait();
     SaveFrame(save);
     save.sounds = PlayingSounds();
+    save.sound_refs = SoundRefs();
     SoundsAfterSave(save.number);
     g_store.Trim(keep);
     while (g_saves.size() > keep) g_saves.pop_front();
@@ -1034,10 +1052,13 @@ auto Load(size_t back) -> bool {
     g_store.Rewind(back);  // from here on, ReadSaved gives the state we are going back to
     RefMap live_refs;
     RootStats live_stats;
+    std::vector<uintptr_t> sound_refs;
     if (sound_lock) {
         SoundsBeforeLoad(g_saves[target].number, &SoundDataWasSaved);
         StopSoundsNewerThanSave();
         ScanAudioRefs(live_refs, live_stats);
+        sound_refs = SoundRefs();
+        std::erase_if(sound_refs, [](uintptr_t sound) { return !SoundDataWasSaved(sound); });
     }
 
     // Hold the locks that guard what we are about to replace: every engine heap, and the
@@ -1123,17 +1144,51 @@ auto Load(size_t back) -> bool {
     LoadApp(g_saves[target]);
     GraphicsUndoAfter(g_saves[target].number);
     LoadFrame(g_saves[target]);
+    double apply_start = NowMs();
     size_t written = g_store.Apply(holes);
+    double applied = NowMs();
+    const std::vector<uintptr_t> saved_sound_refs = g_saves[target].sound_refs;
     for (uintptr_t obj : FixPlayCounts(g_saves[target].sounds, &Restored))
         if (g_checks) holes.push_back({obj + 0x3C, 8});
 
     g_saves.resize(target + 1);
 
-    // Never let a load lower the refcount of a sound object that exists both now and in the
-    // restored state: voices still hold references. A too-high count only leaks; a too-low
-    // one deletes sound data that is still playing.
+    // Sounds that voices had references to at the save, or have now: their counts can be made exact.
+    std::vector<uintptr_t> ownerless;
+    std::unordered_set<uintptr_t> exact;
+    std::vector<uintptr_t> sounds = saved_sound_refs;
+    sounds.insert(sounds.end(), sound_refs.begin(), sound_refs.end());
+    std::sort(sounds.begin(), sounds.end());
+    sounds.erase(std::unique(sounds.begin(), sounds.end()), sounds.end());
+    for (uintptr_t sound : sounds) {
+        if (!Restored(sound) || !Restored(sound + 0x47) || *AsPointer<uint32_t*>(sound) != Rva(addr::kSoundDataVtable))
+            continue;
+        if (auto entry = live_refs.find(sound); entry != live_refs.end() && entry->second.elsewhere) {
+            ++g_sound_fixes.unsure;
+            continue;
+        }
+        uint32_t& count = AsPointer<uint32_t*>(sound)[1];
+        const std::optional<uint32_t> right = RefsAfterLoad(count, sound, saved_sound_refs, sound_refs);
+        if (!right) {
+            ++g_sound_fixes.unsure;
+            continue;
+        }
+        exact.insert(sound);
+        // What the rule below would have made of it.
+        const auto live = live_refs.find(sound);
+        if (std::max(count, live == live_refs.end() ? 0 : live->second.live_rc) > *right) ++g_sound_fixes.lowered;
+        if (count == *right) continue;
+        count = std::max(*right, 1u);
+        if (!*right) ownerless.push_back(sound);
+        if (g_checks) holes.push_back({sound + 4, 4});
+    }
+
+    // For everything else the sound system refers to we can't tell. Never let a load lower the refcount of
+    // an object that exists both now and in the restored state: the sound system still holds references. A
+    // too-high count only leaks; a too-low one deletes something that is still in use.
     size_t raised = 0, orphans = 0;
     for (auto& [obj, info] : live_refs) {
+        if (exact.contains(obj)) continue;
         auto* object = AsPointer<int32_t*>(obj);
         if (uint32_t(object[0]) != info.vtable || object[1] <= 0) {
             if (++orphans <= 8 && g_verbose)
@@ -1147,11 +1202,14 @@ auto Load(size_t back) -> bool {
         ++raised;
     }
     double check_start = NowMs();
-    g_load_parts = {prepared - start, found - prepared, check_start - found, 0, locks_done - found, locks_checked};
+    g_load_parts = {prepared - start, found - prepared, check_start - found, 0, locks_done - found, locks_checked, applied - apply_start,
+                    check_start - applied};
     if (g_checks && g_verbose) CheckAgainstStore("after load", holes);
     double check_ms = NowMs() - check_start;
     // After the check, because it changes some of the restored memory.
     GraphicsAfterLoad([](uintptr_t address, uint32_t n) { return g_store.Changed(address, n); });
+    for (uintptr_t sound : ownerless) ReleaseSound(sound, 1);
+    g_sound_fixes.ownerless += uint32_t(ownerless.size());
     double took = g_last_ms = NowMs() - start - check_ms;
     g_load_parts.graphics = NowMs() - check_start - check_ms;
     LeaveCriticalSection(ref_lock);
@@ -1171,6 +1229,30 @@ auto Load(size_t back) -> bool {
     g_trace_seq = save.seq;
     g_trace_until_tick = g_tick + 180;
     return true;
+}
+
+void LogMemory() {
+    EnterCriticalSection(&g_heap_lock);
+    std::map<uintptr_t, std::pair<size_t, size_t>> heaps;  // blocks, bytes
+    for (auto& [addr, info] : g_blocks) {
+        auto& total = heaps[info.heap];
+        ++total.first;
+        total.second += info.size;
+    }
+    std::string text;
+    for (auto& [heap, total] : heaps) {
+        char part[80];
+        std::snprintf(part, sizeof(part), "%s %.1f MB in %zu blocks, ", HeapName(heap), double(total.second) / (1024 * 1024),
+                      total.first);
+        text += part;
+    }
+    const size_t audio = g_audio_live_bytes;
+    LeaveCriticalSection(&g_heap_lock);
+    Log("memory in use: %ssounds playing %.1f MB; %u sound data objects", text.c_str(), double(audio) / (1024 * 1024),
+        *AsPointer<const uint32_t*>(Rva(addr::kSoundDataInUse)));
+    Log("  sound references after loads: %u counts would have leaked and were made right, %u of those sounds had no owner "
+        "left and were deleted, %u left as they were", g_sound_fixes.lowered, g_sound_fixes.ownerless, g_sound_fixes.unsure);
+    g_sound_fixes = {};
 }
 
 #if BSR_TESTS
@@ -1354,6 +1436,7 @@ auto LoadState(size_t back) -> bool { return Load(back); }
 void SetVerbose(bool enabled) { g_verbose = enabled; }
 auto LastSaveLoadMs() -> double { return g_last_ms; }
 auto LastDirtyStats() -> DirtyStats { return g_dirty_stats; }
+void LogMemoryUse() { LogMemory(); }
 auto LastLoadParts() -> LoadParts { return g_load_parts; }
 
 void ForgetSaves() {

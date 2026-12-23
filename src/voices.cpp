@@ -24,6 +24,10 @@ auto Word(uintptr_t address) -> uint32_t& { return *AsPointer<uint32_t*>(address
 auto IsSoundData(uintptr_t obj) -> bool {
     return obj >= 0x10000 && !(obj & 3) && Readable(obj, 0x48) && Word(obj) == Rva(addr::kSoundDataVtable);
 }
+// The same without Readable: that asks Windows about the memory, which is slow in heaps this big.
+auto IsRestoredSoundData(uintptr_t obj, bool (*restored)(uintptr_t)) -> bool {
+    return !(obj & 3) && restored(obj) && restored(obj + 0x47) && Word(obj) == Rva(addr::kSoundDataVtable);
+}
 
 auto SlotData(uint32_t index) -> uintptr_t { return Word(Rva(addr::kVoiceSlots) + index * addr::kVoiceSlotSize); }
 
@@ -61,7 +65,7 @@ auto PlayingSounds() -> std::vector<uintptr_t> {
     if (!mgr) return out;
     for (uint32_t i = 0; i < addr::kSoundVoiceCount; ++i) {
         uintptr_t voice = Word(mgr + addr::kSoundVoicesOffset + i * 4);
-        if (!voice || !Readable(voice, 8)) continue;
+        if (!voice) continue;  // the voices are on WinMain's stack: always readable
         if (uintptr_t data = Word(voice + 4)) out.push_back(data);
     }
     return out;
@@ -78,7 +82,7 @@ auto FixPlayCounts(const std::vector<uintptr_t>& at_save, bool (*restored)(uintp
 
     std::vector<uintptr_t> changed;
     for (uintptr_t obj : check) {
-        if (!restored(obj) || !IsSoundData(obj)) continue;
+        if (!IsRestoredSoundData(obj, restored)) continue;
         uint32_t count = uint32_t(std::count(playing.begin(), playing.end(), obj));
         if (Word(obj + kPlaying) == count && Word(obj + kHeld) == count) continue;
         if (Word(obj + kPlaying) > count) ++g_corrected;

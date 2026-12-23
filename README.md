@@ -14,7 +14,42 @@ endorsed by the developers or the publisher of the game.
 and hasn't been tested.
 
 **Most of this project was made by AI.** For safety and stability, you are encouraged to review the source and
-build the mod yourself. See [Build](#build).
+build the mod yourself. See [Build](#build). Releases are built on GitHub, and you can check that your download is one of
+them. See [Verified builds](#verified-builds).
+
+## Verified builds
+
+The release files in this repository are not built on somebody's PC. For each release, GitHub Actions builds them
+from the tagged commit with [release.yml](.github/workflows/release.yml), and GitHub signs an
+[artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) for them: a public
+record of the exact file, the repository, the commit and the workflow that made it. All three zips of a release have
+one, and so does the `winmm.dll` in the player download.
+
+To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this in the
+folder with the file. Replace `OWNER/REPOSITORY` with the names in this repository's address, and `0.4.1` with your
+version:
+
+```sh
+gh attestation verify bsim-0.4.1.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.1
+```
+
+For a mod that is already installed, use `winmm.dll` instead of the zip. If the check fails, the file isn't the one
+from that release, so don't use it.
+
+- **It proves** that GitHub built the file from that tag of this repository, and that nobody has changed it since.
+- **It doesn't prove** that the code is safe or free of bugs. For that, read the source and the workflow.
+- **It doesn't cover** files that you or others build, or copies from before the first release on GitHub.
+
+You don't have to trust GitHub either, because the same source always gives identical files. On Ubuntu 24.04, in the
+tagged commit or the source package:
+
+```sh
+release/install_toolchain.sh
+release/make_release.sh dist
+```
+
+`dist/SHA256SUMS.txt` should then be the same as the one in the release. Other compiler versions give a working mod,
+but not an identical file.
 
 ## Layout
 
@@ -82,31 +117,6 @@ together with its source package and the debug symbols for reading crash logs.
 
 The tests in `tests/` run on Linux, outside the game. `spectators_test.sh` also needs a decrypted copy of
 `game.exe`, which isn't included.
-
-## Check a download
-
-The files of a release are built on GitHub from the tagged commit by
-[release.yml](.github/workflows/release.yml), which also signs a record of that. To check a file you downloaded,
-install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this with the owner and
-name of the repository you got it from:
-
-```sh
-gh attestation verify bsim-<version>.zip -R OWNER/REPOSITORY --source-ref refs/tags/v<version>
-```
-
-It works for `winmm.dll` from the player download too. This shows that the file was built from that commit and hasn't
-been changed since. It doesn't show that the code is safe: for that, read the source.
-
-You can also build the same files yourself, without trusting GitHub. On Ubuntu 24.04, in the tagged commit or
-the source package:
-
-```sh
-release/install_toolchain.sh
-release/make_release.sh dist
-```
-
-`dist/SHA256SUMS.txt` should then be the same as the one in the release. Other compiler versions give a working mod,
-but not an identical file.
 
 ## Contributing
 

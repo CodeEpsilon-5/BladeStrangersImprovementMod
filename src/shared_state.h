@@ -9,8 +9,8 @@ namespace bsr {
 struct SharedState {
     uint32_t rng, round, objects;
 };
-SharedState ReadSharedState();
-uint32_t RoundId(const SharedState& state, uint32_t tick);  // both players get the same for a round
-uint32_t FightChecksum();  // for GekkoNet, on every tick
+auto ReadSharedState() -> SharedState;
+auto RoundId(const SharedState& state, uint32_t tick) -> uint32_t;  // both players get the same for a round
+auto FightChecksum() -> uint32_t;  // for GekkoNet, on every tick
 
 }  // namespace bsr

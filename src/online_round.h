@@ -20,8 +20,8 @@ struct OnlineRoundSetup {
     uint32_t round_id;  // the same on both sides, different for every round
 };
 void OnlineRoundStart(const OnlineRoundSetup& setup);
-bool OnlineRoundRunning();
-bool OnlineRoundMayTick();  // what the game's own "may this tick run" has to answer meanwhile
+auto OnlineRoundRunning() -> bool;
+auto OnlineRoundMayTick() -> bool;  // what the game's own "may this tick run" has to answer meanwhile
 void OnlineRoundTick(const std::function<void()>& tick);  // instead of the game's own tick
 // For showing on the screen. The newest second of the round, or nothing if none is played with
 // rollback right now. Call it from the game's thread, which also draws the frame.
@@ -30,7 +30,7 @@ struct OnlineRoundStatus {
     int input_delay;
     int rollback;  // ticks taken back by the longest rollback, 0 = none
 };
-std::optional<OnlineRoundStatus> CurrentRoundStatus();
+auto CurrentRoundStatus() -> std::optional<OnlineRoundStatus>;
 void OnlineRoundCancel(const char* why);
 // Call on every tick outside of a round: the other side may still need our last inputs.
 void OnlineRoundIdle();

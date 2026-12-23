@@ -5,13 +5,13 @@
 
 namespace bsr {
 
-inline LockFields FieldsOf(const CRITICAL_SECTION& c) {
-    return {reinterpret_cast<uintptr_t>(c.DebugInfo), int32_t(c.LockCount), int32_t(c.RecursionCount),
-            reinterpret_cast<uintptr_t>(c.OwningThread)};
+inline auto FieldsOf(const CRITICAL_SECTION& section) -> LockFields {
+    return {reinterpret_cast<uintptr_t>(section.DebugInfo), int32_t(section.LockCount), int32_t(section.RecursionCount),
+            reinterpret_cast<uintptr_t>(section.OwningThread)};
 }
 
 // How the system we run on counts, found by holding a lock.
-inline LockStyle ThisLockStyle() {
+inline auto ThisLockStyle() -> LockStyle {
     CRITICAL_SECTION test;
     InitializeCriticalSection(&test);
     EnterCriticalSection(&test);

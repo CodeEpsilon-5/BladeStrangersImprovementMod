@@ -23,6 +23,6 @@ void SettingsLoad(const wchar_t* ini);  // also remembers the path for SettingsS
 void SettingsSave();
 
 // Keys the player can open the menu with: not Escape, nor F3 to F9 in builds where they run tests.
-bool UsableMenuKey(int vk);
+auto UsableMenuKey(int key_code) -> bool;
 
 }  // namespace bsr

@@ -48,22 +48,28 @@ PLAY ONLINE
 
 WHAT HAS BEEN TESTED
 
-This version was played online between a Windows PC with Intel graphics and a Linux PC with NVIDIA graphics:
-two matches (five rounds) with rollback and a rematch, at a ping of about 30 to 40 ms, without a desync or
-a crash. Version 0.4.3 was played the same way for three matches (six rounds). Before that, a test build was
+This version was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches (six
+rounds) with rollback, one of them a rematch, at a ping of about 90 to 100 ms, without a desync or a crash.
+
+Versions 0.4.3 and 0.4.5 were played the same way between a Windows PC with Intel graphics and a Linux PC with
+NVIDIA graphics: five matches (eleven rounds) at a ping of about 30 to 40 ms. Before that, a test build was
 played by three people on Linux, with one of them watching each round.
 
 Nobody has tested these with any version, as far as we know:
 - The Steam Deck.
 - Rollback with AMD graphics.
-- Slower PCs. They may stutter during rollbacks: on the Windows PC above, the slowest frame took 16.9 ms, just
-  over the 16.7 ms that the game has for each.
-- Connections with a ping of 100 ms or more.
+- Slower PCs. They may stutter during rollbacks: on both Windows PCs above, the slowest frame took 16.9 ms,
+  just over the 16.7 ms that the game has for each.
+- Connections with a ping well above 100 ms.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.
 - Two spectators at the same time.
 
 Known problems:
+- When a sound ends just before a rollback, the mod can keep its data in memory until you close the game. In
+  a very long session, the game could run out of memory and freeze. That hasn't been seen with this mod, and
+  how much memory it takes hasn't been measured. Restarting the game now and then avoids it. A fix is
+  planned for 0.4.8.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.
 - A match followed by a rematch skips the result screen, so the game's own win and loss records

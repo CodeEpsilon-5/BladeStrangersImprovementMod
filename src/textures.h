@@ -6,9 +6,9 @@ namespace bsr {
 // Every fighter and effect unpacks its current sprite frame into an 8 MB texture and sends it to
 // the GPU while drawing. Saves are made before drawing, so after a load the game forgets that it
 // did so and does it all again, on every frame of a rollback. We remember what each texture holds.
-bool TexturesInit();
+auto TexturesInit() -> bool;
 
-void TextureCreated(uint32_t id);  // OpenGL may give out the id of a deleted texture
+void TextureCreated(uint32_t texture_id);  // OpenGL may give out the id of a deleted texture
 
 void TexturesAfterSave(uint32_t number);
 // A load brings back "has to be sent" flags from before the drawing that sent the texture.

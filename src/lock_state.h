@@ -23,26 +23,26 @@ enum class LockStyle {
 
 constexpr int32_t kMostLockUses = 1000;  // waiters or repeats; more than that is other data
 
-inline LockStyle LockStyleOf(int32_t count_while_held) {
+inline auto LockStyleOf(int32_t count_while_held) -> LockStyle {
     return count_while_held < 0 ? LockStyle::kFlags : LockStyle::kCountsUp;
 }
 
-inline bool IsLock(const LockFields& f, LockStyle style) {
-    const bool free = f.recursion == 0 && f.owner == 0;
-    if (f.count == -1) return free;
-    if (f.recursion < 0 || f.recursion > kMostLockUses || (f.owner & 3)) return false;
+inline auto IsLock(const LockFields& fields, LockStyle style) -> bool {
+    const bool free = fields.recursion == 0 && fields.owner == 0;
+    if (fields.count == -1) return free;
+    if (fields.recursion < 0 || fields.recursion > kMostLockUses || (fields.owner & 3)) return false;
     if (style == LockStyle::kFlags) {
-        if (f.count >= 0 || f.count < -4 * (kMostLockUses + 1)) return false;
-        if (f.count & 1) return free;  // free, but there are waiters
-    } else if (f.count < 0 || f.count > kMostLockUses || f.owner > 0xFFFF) {
+        if (fields.count >= 0 || fields.count < -4 * (kMostLockUses + 1)) return false;
+        if (fields.count & 1) return free;  // free, but there are waiters
+    } else if (fields.count < 0 || fields.count > kMostLockUses || fields.owner > 0xFFFF) {
         return false;
     }
-    if (f.recursion > 0 && f.owner != 0) return true;
-    return f.debug != 0;  // being taken or released right now
+    if (fields.recursion > 0 && fields.owner != 0) return true;
+    return fields.debug != 0;  // being taken or released right now
 }
 
-inline bool IsHeldLock(const LockFields& f, LockStyle style) {
-    return IsLock(f, style) && f.recursion > 0 && f.owner != 0;
+inline auto IsHeldLock(const LockFields& fields, LockStyle style) -> bool {
+    return IsLock(fields, style) && fields.recursion > 0 && fields.owner != 0;
 }
 
 }  // namespace bsr

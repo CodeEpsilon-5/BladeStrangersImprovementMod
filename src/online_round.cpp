@@ -14,6 +14,7 @@
 #include "inputs.h"
 #include "log.h"
 #include "network_memory.h"
+#include "pointer.h"
 #include "settings.h"
 #include "shared_state.h"
 #include "sounds.h"
@@ -50,7 +51,7 @@ struct Frame {
 };
 constexpr int kFrames = 64;
 Frame g_frames[kFrames];
-Frame& At(int n) { return g_frames[unsigned(n) % kFrames]; }
+auto At(int n) -> Frame& { return g_frames[unsigned(n) % kFrames]; }
 
 enum class Phase { kOff, kConnecting, kPlaying };
 Phase g_phase = Phase::kOff;
@@ -69,7 +70,7 @@ bool g_cut_off = false;  // the round stopped halfway, so the game's own netcode
 // Where the time of one tick went, in ms.
 struct Cost {
     int frame = 0, replayed = 0, saves = 0;
-    double total = 0, load = 0, save = 0, wait = 0, ticks = 0;
+    double total = 0, load = 0, save = 0, wait = 0, ticks = 0, network = 0;
     size_t written = 0;  // pages written since the last save, at the newest save or load
     double ask = 0;      // part of the load: asking the system which pages were written
     LoadParts load_parts;
@@ -89,8 +90,8 @@ struct Stats {
     std::vector<double> ms, rollback_ms;  // per tick; only the ticks with a rollback
 } g_stats;
 
-uint32_t Read32(uintptr_t a) { return *reinterpret_cast<const uint32_t*>(a); }
-uintptr_t NetObject() { return Read32(Rva(addr::kNetPtr)); }
+auto Read32(uintptr_t address) -> uint32_t { return *AsPointer<const uint32_t*>(address); }
+auto NetObject() -> uintptr_t { return Read32(Rva(addr::kNetPtr)); }
 
 // For the log: what the match is doing, as of the newest tick.
 void LogMatchState() {
@@ -111,42 +112,42 @@ std::vector<GekkoNetResult*> g_results;
 void SendData(GekkoNetAddress*, const char* data, int size) {
     SendToPeer(g_setup.peer, g_setup.round_id, data, uint32_t(size));
 }
-void* Copy(const void* from, size_t size) {
-    void* p = std::malloc(size);
-    std::memcpy(p, from, size);
-    return p;
+auto Copy(const void* from, size_t size) -> void* {
+    void* copy = std::malloc(size);
+    std::memcpy(copy, from, size);
+    return copy;
 }
-GekkoNetResult** ReceiveData(int* count) {
+auto ReceiveData(int* count) -> GekkoNetResult** {
     ReceiveFromPeer(g_setup.peer);
     g_results.clear();
-    for (auto& in : g_incoming) {
-        auto* r = static_cast<GekkoNetResult*>(std::malloc(sizeof(GekkoNetResult)));
-        r->addr.data = Copy(&g_setup.peer, sizeof(g_setup.peer));
-        r->addr.size = sizeof(g_setup.peer);
-        r->data = Copy(in.data.data(), in.data.size());
-        r->data_len = unsigned(in.data.size());
-        g_results.push_back(r);
+    for (auto& packet : g_incoming) {
+        auto* result = static_cast<GekkoNetResult*>(std::malloc(sizeof(GekkoNetResult)));
+        result->addr.data = Copy(&g_setup.peer, sizeof(g_setup.peer));
+        result->addr.size = sizeof(g_setup.peer);
+        result->data = Copy(packet.data.data(), packet.data.size());
+        result->data_len = unsigned(packet.data.size());
+        g_results.push_back(result);
     }
     g_incoming.clear();
     *count = int(g_results.size());
     return g_results.data();
 }
-void FreeData(void* p) { std::free(p); }
+void FreeData(void* data) { std::free(data); }
 GekkoNetAdapter g_adapter = {&SendData, &ReceiveData, &FreeData};
 
 // timeGetTime as the game calls it: it is in winmm.dll, and that's us.
-uint32_t GameTime() { return reinterpret_cast<DWORD(WINAPI*)()>(uintptr_t(Read32(Rva(addr::kIatTimeGetTime))))(); }
+auto GameTime() -> uint32_t { return AsPointer<DWORD(WINAPI*)()>(uintptr_t(Read32(Rva(addr::kIatTimeGetTime))))(); }
 
-bool EndRequested() {
+auto EndRequested() -> bool {
     uintptr_t common = Read32(NetObject());  // NetComData2
     return common && Read32(common + addr::kNetRequest) != 0;
 }
 
-const uint32_t* ButtonTable() { return reinterpret_cast<const uint32_t*>(Rva(addr::kNetButtonTable)); }
+auto ButtonTable() -> const uint32_t* { return AsPointer<const uint32_t*>(Rva(addr::kNetButtonTable)); }
 constexpr int kNetButtons = 15;
 
 // What 0x5974B0 does: the local player's own device and key settings, packed into 15 bits.
-NetInput ReadLocalInput() {
+auto ReadLocalInput() -> NetInput {
     uintptr_t app = Read32(Rva(addr::kGameAppPtr));
     uintptr_t battle = app ? Read32(app + addr::kAppBattle) : 0;
     uintptr_t manager = Read32(Rva(addr::kInputManagerPtr));
@@ -154,8 +155,8 @@ NetInput ReadLocalInput() {
     uintptr_t player = battle + addr::kBattlePlayerSize * uint32_t(g_setup.local_player);
     uintptr_t device = Read32(manager + addr::kInputPlayersOffset + 4 * Read32(player + addr::kBattlePlayerDevice));
     if (!device) return 0;
-    Buttons b = ReadLiveButtons(device, player + addr::kBattlePlayerKeys);
-    uint32_t held = b.held | b.pressed;  // a tap shorter than a tick still counts
+    Buttons buttons = ReadLiveButtons(device, player + addr::kBattlePlayerKeys);
+    uint32_t held = buttons.held | buttons.pressed;  // a tap shorter than a tick still counts
     NetInput input = 0;
     for (int i = 0; i < kNetButtons; ++i)
         if ((held & ButtonTable()[i]) == ButtonTable()[i]) input |= 1u << i;
@@ -168,28 +169,28 @@ void ApplyInput(int player, NetInput input) {
     uint32_t raw[13] = {};
     for (int i = 0; i < kNetButtons; ++i)
         if (input >> i & 1) raw[0] |= ButtonTable()[i];
-    std::memcpy(reinterpret_cast<void*>(device + addr::kNetDeviceRaw), raw, sizeof(raw));
-    reinterpret_cast<void(__fastcall*)(uintptr_t, void*)>(Rva(addr::kUpdateDevice))(device, nullptr);
-    *reinterpret_cast<uint32_t*>(device + addr::kNetDeviceQueued) = 0;
+    std::memcpy(AsPointer<void*>(device + addr::kNetDeviceRaw), raw, sizeof(raw));
+    AsPointer<void(__fastcall*)(uintptr_t, void*)>(Rva(addr::kUpdateDevice))(device, nullptr);
+    *AsPointer<uint32_t*>(device + addr::kNetDeviceQueued) = 0;
 }
 
 void RunTick(int number, bool replay, const std::function<void()>& tick) {
-    Frame& f = At(number);
-    for (int p = 0; p < 2; ++p) ApplyInput(p, f.input[p]);
-    InputsForce({}, f.rest, replay);
+    Frame& frame = At(number);
+    for (int player = 0; player < 2; ++player) ApplyInput(player, frame.input[player]);
+    InputsForce({}, frame.rest, replay);
     double start = NowMs();
     tick();
     g_cost.ticks += NowMs() - start;
     InputsLive();
-    f.ended = EndRequested();
-    f.recorded = RecordedSoFar();
+    frame.ended = EndRequested();
+    frame.recorded = RecordedSoFar();
 }
 
-void Advance(const GekkoGameEvent& e, const std::function<void()>& tick) {
-    const auto& adv = e.data.adv;
-    Frame& f = At(adv.frame);
-    f.number = adv.frame;
-    std::memcpy(f.input, adv.inputs, sizeof(f.input));
+void Advance(const GekkoGameEvent& event, const std::function<void()>& tick) {
+    const auto& adv = event.data.adv;
+    Frame& frame = At(adv.frame);
+    frame.number = adv.frame;
+    std::memcpy(frame.input, adv.inputs, sizeof(frame.input));
     RunTick(adv.frame, adv.rolling_back, tick);
     if (!adv.rolling_back) g_next = adv.frame + 1;
 }
@@ -217,19 +218,19 @@ void SaveIfDue(int frame) {
 
 // Goes back to the end of tick `frame`. Returns how many ticks had to be replayed for that, or
 // -1 if it isn't possible. Those ticks already had the right inputs.
-int GoBackTo(int frame, const std::function<void()>& tick) {
-    auto it = std::upper_bound(g_saved.begin(), g_saved.end(), frame);
+auto GoBackTo(int frame, const std::function<void()>& tick) -> int {
+    auto saved = std::upper_bound(g_saved.begin(), g_saved.end(), frame);
     double start = NowMs();
-    if (it == g_saved.begin() || !LoadState(size_t(g_saved.end() - it))) return -1;
+    if (saved == g_saved.begin() || !LoadState(size_t(g_saved.end() - saved))) return -1;
     g_cost.load += NowMs() - start;
     g_cost.wait += LastNetworkWaitMs();
     g_cost.written = LastDirtyStats().written;
     g_cost.ask = LastDirtyStats().ask_ms;
     g_cost.load_parts = LastLoadParts();
-    g_saved.erase(it, g_saved.end());
-    for (int n = g_saved.back() + 1; n <= frame; ++n) {
-        if (At(n).number != n) return -1;
-        RunTick(n, true, tick);
+    g_saved.erase(saved, g_saved.end());
+    for (int number = g_saved.back() + 1; number <= frame; ++number) {
+        if (At(number).number != number) return -1;
+        RunTick(number, true, tick);
     }
     return frame - g_saved.back();
 }
@@ -237,25 +238,25 @@ int GoBackTo(int frame, const std::function<void()>& tick) {
 void LogRound(const char* why) {
     Log("round: %s after %d ticks (id %08x)", why, g_next, g_setup.round_id);
     if (!g_next) return;
-    auto log_times = [](const char* what, std::vector<double>& ms) {
-        if (ms.empty()) return;
-        std::sort(ms.begin(), ms.end());
+    auto log_times = [](const char* what, std::vector<double>& times) {
+        if (times.empty()) return;
+        std::sort(times.begin(), times.end());
         double sum = 0;
-        for (double t : ms) sum += t;
+        for (double time : times) sum += time;
         Log("round:   time per %s: average %.2f ms, median %.2f, 99%% under %.2f, worst %.2f", what,
-            sum / double(ms.size()), ms[ms.size() / 2], ms[ms.size() * 99 / 100], ms.back());
+            sum / double(times.size()), times[times.size() / 2], times[times.size() * 99 / 100], times.back());
     };
     log_times("tick", g_stats.ms);
     log_times("tick with a rollback", g_stats.rollback_ms);
-    for (const Cost& c : g_stats.slowest) {
+    for (const Cost& cost : g_stats.slowest) {
         Log("round:   slow: tick %d took %.2f ms: %.2f for the game's %d ticks, %.2f loading, %.2f for %d saves (%.2f of both "
-            "waiting for the network thread), %zu pages written", c.frame, c.total, c.ticks, c.replayed + 1, c.load, c.save,
-            c.saves, c.wait, c.written);
-        const LoadParts& p = c.load_parts;
-        if (c.load > 0)
+            "waiting for the network thread), %.2f for GekkoNet, %zu pages written", cost.frame, cost.total, cost.ticks, cost.replayed + 1, cost.load, cost.save,
+            cost.saves, cost.wait, cost.network, cost.written);
+        const LoadParts& parts = cost.load_parts;
+        if (cost.load > 0)
             Log("round:     loading: %.2f sounds, %.2f asking which pages were written, %.2f finding what changed, "
-                "%.2f checking %d locks, %.2f writing, %.2f textures", p.sounds, c.ask, p.find - c.ask,
-                p.locks, p.locks_checked, p.write - p.locks, p.graphics);
+                "%.2f checking %d locks, %.2f writing, %.2f textures", parts.sounds, cost.ask, parts.find - cost.ask,
+                parts.locks, parts.locks_checked, parts.write - parts.locks, parts.graphics);
     }
     if (g_stats.skipped_saves) Log("round:   %d saves put off because the network thread was busy", g_stats.skipped_saves);
     Log("round:   %d rollbacks, %d ticks replayed, longest %d; %d saves; waited on %d ticks, slowed down on %d; input delay %d",
@@ -275,9 +276,9 @@ void DestroySession() {
     g_linger_until = 0;
 }
 
-bool GameSessionBroken() {
-    uintptr_t n = NetObject();
-    auto flag = [&](uint32_t o) { return *reinterpret_cast<const uint8_t*>(n + o) != 0; };
+auto GameSessionBroken() -> bool {
+    uintptr_t net = NetObject();
+    auto flag = [&](uint32_t offset) { return *AsPointer<const uint8_t*>(net + offset) != 0; };
     return !flag(addr::kNetSession) || !flag(addr::kNetExchanging) || flag(0x1F) || flag(0x25) || flag(0x26) || flag(0x27);
 }
 
@@ -290,9 +291,9 @@ void Stop(const char* why, bool linger) {
     NetworkMemoryRelease();
     SpectatorsRoundEnd();
     SetVerbose(true);
-    uintptr_t n = NetObject();
+    uintptr_t net = NetObject();
     // The game measures the time since its last look, and would take the round for a hang.
-    *reinterpret_cast<uint32_t*>(n + addr::kNetLastTime) = GameTime();
+    *AsPointer<uint32_t*>(net + addr::kNetLastTime) = GameTime();
     if (linger) g_linger_until = NowMs() + kLingerMs;
     else DestroySession();
 }
@@ -303,31 +304,33 @@ void PausedTick(const std::function<void()>& tick) {
 }
 
 // Everything GekkoNet asks for, in order. Returns false if a load failed.
-bool HandleEvents(const std::function<void()>& tick, bool* advanced) {
+auto HandleEvents(const std::function<void()>& tick, bool* advanced) -> bool {
     int count = 0;
+    double start = NowMs();
     GekkoGameEvent** events = gekko_update_session(g_session, &count);
+    g_cost.network = NowMs() - start;
     int replayed = 0;
     int replayed_here = 0;  // since the last load, without the ticks before the wrong one
     bool replaying = false;
     for (int i = 0; i < count; ++i) {
-        const GekkoGameEvent& e = *events[i];
-        if (e.type == GekkoAdvanceEvent) {
-            Advance(e, tick);
-            replaying = e.data.adv.rolling_back;
+        const GekkoGameEvent& event = *events[i];
+        if (event.type == GekkoAdvanceEvent) {
+            Advance(event, tick);
+            replaying = event.data.adv.rolling_back;
             if (replaying) ++replayed, ++replayed_here;
             else *advanced = true;
-        } else if (e.type == GekkoSaveEvent) {
-            const auto& save = e.data.save;
+        } else if (event.type == GekkoSaveEvent) {
+            const auto& save = event.data.save;
             // While replaying, only the first tick: its inputs are right now, so the next
             // rollback won't go back further. The later ones may well be wrong again.
             if (!replaying || replayed_here == 1) SaveIfDue(save.frame);
             *save.checksum = FightChecksum();
             *save.state_len = sizeof(int);
             std::memcpy(save.state, &save.frame, sizeof(int));
-        } else if (e.type == GekkoLoadEvent) {
-            int extra = GoBackTo(e.data.load.frame, tick);
+        } else if (event.type == GekkoLoadEvent) {
+            int extra = GoBackTo(event.data.load.frame, tick);
             if (extra < 0) {
-                Log("round: could not go back to tick %d", e.data.load.frame);
+                Log("round: could not go back to tick %d", event.data.load.frame);
                 return false;
             }
             replayed += extra;
@@ -345,26 +348,26 @@ bool HandleEvents(const std::function<void()>& tick, bool* advanced) {
 }
 
 // Returns why the session can't go on, or nullptr.
-const char* HandleNotes() {
+auto HandleNotes() -> const char* {
     int count = 0;
     GekkoSessionEvent** notes = gekko_session_events(g_session, &count);
     const char* why = nullptr;
     for (int i = 0; i < count; ++i) {
-        const GekkoSessionEvent& n = *notes[i];
-        if (n.type == GekkoSessionStarted) {
+        const GekkoSessionEvent& note = *notes[i];
+        if (note.type == GekkoSessionStarted) {
             Log("round: both sides are ready after %.0f ms", NowMs() - g_since);
             g_phase = Phase::kPlaying;
-        } else if (n.type == GekkoPlayerDisconnected) {
+        } else if (note.type == GekkoPlayerDisconnected) {
             why = "the other player stopped answering";
-        } else if (n.type == GekkoDesyncDetected && ++g_stats.desyncs <= 10) {
-            const auto& d = n.data.desynced;
-            Log("round: DESYNC on tick %d: checksum %08x here, %08x there", d.frame, d.local_checksum, d.remote_checksum);
+        } else if (note.type == GekkoDesyncDetected && ++g_stats.desyncs <= 10) {
+            const auto& desync = note.data.desynced;
+            Log("round: DESYNC on tick %d: checksum %08x here, %08x there", desync.frame, desync.local_checksum, desync.remote_checksum);
         }
     }
     return why;
 }
 
-bool CreateSession() {
+auto CreateSession() -> bool {
     if (!gekko_create(&g_session, GekkoGameSession)) return false;
     GekkoConfig config = {};
     config.num_players = 2;
@@ -376,9 +379,9 @@ bool CreateSession() {
     gekko_start(g_session, &config);
     gekko_net_adapter_set(g_session, &g_adapter);
     GekkoNetAddress peer = {&g_setup.peer, sizeof(g_setup.peer)};
-    for (int p = 0; p < 2; ++p) {
-        bool local = p == g_setup.local_player;
-        if (gekko_add_actor(g_session, local ? GekkoLocalPlayer : GekkoRemotePlayer, local ? nullptr : &peer) != p)
+    for (int player = 0; player < 2; ++player) {
+        bool local = player == g_setup.local_player;
+        if (gekko_add_actor(g_session, local ? GekkoLocalPlayer : GekkoRemotePlayer, local ? nullptr : &peer) != player)
             return false;
     }
     gekko_set_disconnect_timeout(g_session, kTimeoutMs);
@@ -390,10 +393,10 @@ bool CreateSession() {
 
 }  // namespace
 
-bool OnlineRoundRunning() { return g_phase != Phase::kOff; }
-bool OnlineRoundMayTick() { return g_may_tick; }
+auto OnlineRoundRunning() -> bool { return g_phase != Phase::kOff; }
+auto OnlineRoundMayTick() -> bool { return g_may_tick; }
 
-std::optional<OnlineRoundStatus> CurrentRoundStatus() {
+auto CurrentRoundStatus() -> std::optional<OnlineRoundStatus> {
     if (g_phase != Phase::kPlaying) return {};
     GekkoNetworkStats net = {};
     gekko_network_stats(g_session, 1 - g_setup.local_player, &net);
@@ -407,7 +410,7 @@ void OnlineRoundBeforeNativeTick() {
         g_cut_off = false;
         return;
     }
-    *reinterpret_cast<uint16_t*>(NetObject() + addr::kNetWaitedTicks) = addr::kNetWaitedTooLong + 1;
+    *AsPointer<uint16_t*>(NetObject() + addr::kNetWaitedTicks) = addr::kNetWaitedTooLong + 1;
 }
 
 void OnlineRoundStart(const OnlineRoundSetup& setup) {
@@ -415,7 +418,7 @@ void OnlineRoundStart(const OnlineRoundSetup& setup) {
     DestroySession();
     g_setup = setup;
     g_saved.clear();
-    for (Frame& f : g_frames) f.number = -1, f.ended = false;
+    for (Frame& frame : g_frames) frame.number = -1, frame.ended = false;
     g_next = 0;
     g_end_frame = -1;
     g_refused = g_cut_off = false;
@@ -480,16 +483,17 @@ void OnlineRoundTick(const std::function<void()>& tick) {
     const int rollbacks = g_stats.rollbacks;
     g_may_tick = true;
     g_cost = {};
-    bool ok = HandleEvents(tick, &advanced);
+    bool success = HandleEvents(tick, &advanced);
     const char* why = HandleNotes();
-    if (!ok) why = "a load failed";
+    if (!success) why = "a load failed";
     if (g_phase == Phase::kPlaying) {
         g_stats.ms.push_back(NowMs() - start);
         g_cost.frame = g_next - 1;
         g_cost.total = g_stats.ms.back();
         auto& slowest = g_stats.slowest;
         slowest.insert(std::upper_bound(slowest.begin(), slowest.end(), g_cost,
-                                        [](const Cost& a, const Cost& b) { return a.total > b.total; }), g_cost);
+                                        [](const Cost& left, const Cost& right) { return left.total > right.total; }),
+                       g_cost);
         if (slowest.size() > kSlowest) slowest.pop_back();
         if (g_stats.rollbacks != rollbacks) g_stats.rollback_ms.push_back(g_stats.ms.back());
     }
@@ -522,8 +526,8 @@ void OnlineRoundIdle() {
 
 void OnlineRoundPacket(uint32_t round_id, const void* data, uint32_t size) {
     if (!g_session || round_id != g_setup.round_id || g_incoming.size() > 256) return;
-    auto* p = static_cast<const uint8_t*>(data);
-    g_incoming.push_back({{p, p + size}});
+    auto* bytes = static_cast<const uint8_t*>(data);
+    g_incoming.push_back({{bytes, bytes + size}});
 }
 
 void OnlineRoundRefused(uint32_t round_id) {

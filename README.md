@@ -26,10 +26,10 @@ record of the exact file, the repository, the commit and the workflow that made 
 one, and so does the `winmm.dll` in the player download.
 
 To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this in the
-folder with the file. Replace `0.4.5` with your version:
+folder with the file. Replace `0.4.7` with your version:
 
 ```sh
-gh attestation verify bsim-0.4.5.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.4.5
+gh attestation verify bsim-0.4.7.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.4.7
 ```
 
 For a mod that is already installed, use `winmm.dll` instead of the zip. If the check fails, the file isn't the one
@@ -123,6 +123,9 @@ together with its source package and the debug symbols for reading crash logs.
 
 The tests in `tests/` run on Linux, outside the game. `spectators_test.sh` also needs a decrypted copy of
 `game.exe`, which isn't included.
+
+`tools/lint.py` checks `src/` with stricter compiler warnings and clang-tidy, and fails if it finds anything.
+The rules are in `.clang-tidy`. Don't silence a warning without asking first.
 
 ## Cheat Engine table
 

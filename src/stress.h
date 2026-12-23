@@ -7,7 +7,7 @@ namespace bsr {
 // back 7 ticks and plays them again with the same inputs, as rollback netcode would.
 // Checks that every replayed tick gives the same fight, and measures the time it takes.
 void StressStart();
-bool StressRunning();
+auto StressRunning() -> bool;
 void StressTick(const std::function<void()>& tick);  // instead of the game's own tick
 
 }  // namespace bsr

@@ -30,10 +30,11 @@ int main() {
         std::vector<Range> holes{{uintptr_t(mem) + pick(2 * kPages * kPageSize - 24), 24}};
         std::vector<std::vector<uint8_t>> model;
         std::set<uintptr_t> dirty;
-        auto dirty_list = [&] {
+        // As in the game: a load doesn't make the system forget which pages were written.
+        auto dirty_list = [&](bool forget) {
             std::vector<uintptr_t> d(dirty.begin(), dirty.end());
             for (int i = 0; i < 3; ++i) d.push_back(uintptr_t(mem) + pick(2 * kPages) * kPageSize);  // false alarms
-            dirty.clear();
+            if (forget) dirty.clear();
             return d;
         };
         for (int step = 0; step < 60; ++step) {
@@ -44,7 +45,7 @@ int main() {
             }
             size_t what = pick(10);
             if (what < 6 || model.empty()) {
-                st.Save(dirty_list());
+                st.Save(dirty_list(true));
                 model.emplace_back(mem, mem + 2 * kPages * kPageSize);
                 if (model.size() > 8) { model.erase(model.begin()); st.Trim(8); }
                 CHECK(st.Saves() == model.size());
@@ -53,7 +54,7 @@ int main() {
                 std::vector<uint8_t> before(mem, mem + 2 * kPages * kPageSize);
                 CHECK(st.Rewind(back));
                 model.resize(model.size() - back);
-                st.AddDirty(dirty_list());
+                st.AddDirty(dirty_list(pick(2) == 0));
                 std::set<uint32_t> skipped;
                 if (pick(3) == 0) {
                     uint32_t from = uint32_t(pick(2 * kPages)), to = std::min<uint32_t>(2 * kPages, from + uint32_t(pick(6)));

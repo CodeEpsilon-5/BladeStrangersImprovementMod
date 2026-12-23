@@ -7,5 +7,5 @@
 // Pressing one button at a time while this runs tells us what each byte means.
 
 namespace bsr {
-bool InputLogInit();
+auto InputLogInit() -> bool;
 }

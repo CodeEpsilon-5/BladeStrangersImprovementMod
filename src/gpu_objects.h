@@ -42,7 +42,7 @@ public:
         }
         newest_ = target;
     }
-    size_t Waiting() const { return deleted_.size(); }
+    auto Waiting() const -> size_t { return deleted_.size(); }
     size_t kept = 0, removed = 0;  // by the last load
 
 private:

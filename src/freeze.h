@@ -8,7 +8,7 @@
 namespace bsr {
 
 // `hook_room`: also hook the online room screen (needs the game code to be decrypted).
-bool FreezeInit(bool hook_room);
+auto FreezeInit(bool hook_room) -> bool;
 void FreezeFrame();  // call once per drawn frame, on the game thread
 
 }  // namespace bsr

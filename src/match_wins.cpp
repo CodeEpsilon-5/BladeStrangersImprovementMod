@@ -1,6 +1,7 @@
 #include "match_wins.h"
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 #include "addresses.h"
@@ -8,6 +9,7 @@
 #include "lobby.h"
 #include "log.h"
 #include "match_session.h"
+#include "pointer.h"
 
 namespace bsr {
 namespace {
@@ -16,7 +18,7 @@ namespace {
 constexpr uint32_t kGameType = 0x3C, kRoom = 0x0C, kCasual = 0x0D, kWinsNeeded = 0x64;
 constexpr uint32_t kIntroState = 9;  // the first state of a round with a picture
 
-uint32_t Read32(uintptr_t a) { return *reinterpret_cast<const uint32_t*>(a); }
+auto Read32(uintptr_t address) -> uint32_t { return *AsPointer<const uint32_t*>(address); }
 
 // Per person, not per side: who is P1 can change between matches. In a bigger room there is one
 // for everyone we have played.
@@ -29,59 +31,58 @@ std::vector<Score> g_scores;
 
 // Forgets everyone who has left the lobby, and everything if we have.
 void FollowLobby() {
-    const Lobby& l = CurrentLobby();
-    if (l.id != g_lobby) g_scores.clear();
-    g_lobby = l.id;
-    std::erase_if(g_scores, [&](const Score& s) {
-        return std::none_of(l.players.begin(), l.players.end(), [&](const LobbyPlayer& p) { return p.id == s.opponent; });
+    const Lobby& lobby = CurrentLobby();
+    if (lobby.id != g_lobby) g_scores.clear();
+    g_lobby = lobby.id;
+    std::erase_if(g_scores, [&](const Score& score) {
+        return std::none_of(lobby.players.begin(), lobby.players.end(), [&](const LobbyPlayer& player) { return player.id == score.opponent; });
     });
 }
 
-// Against the player in the current match, or nullptr if we aren't in one with someone from the lobby.
-Score* CurrentScore() {
+// Against the player in this match, or nullptr if we aren't in one with someone from the lobby. With a
+// score, match->local_player is 0 or 1. Use that one: the network thread can end the match at any
+// moment, so asking for the current match again may give another answer.
+auto ScoreIn(const std::optional<MatchSession>& match) -> Score* {
     FollowLobby();
-    const auto match = CurrentMatchSession();
     const uint64_t opponent = match ? match->Opponent() : 0;
     if (!opponent) return nullptr;
     const auto& players = CurrentLobby().players;
-    if (std::none_of(players.begin(), players.end(), [&](const LobbyPlayer& p) { return !p.self && p.id == opponent; }))
+    if (std::none_of(players.begin(), players.end(),
+                     [&](const LobbyPlayer& player) { return !player.self && player.id == opponent; }))
         return nullptr;
-    auto it = std::find_if(g_scores.begin(), g_scores.end(), [&](const Score& s) { return s.opponent == opponent; });
-    if (it == g_scores.end()) it = g_scores.insert(g_scores.end(), {opponent});
-    return &*it;
-}
-
-// 0 for P1, 1 for P2, -1 if we aren't playing online.
-int LocalPlayer() {
-    const auto match = CurrentMatchSession();
-    return match ? match->local_player : -1;
+    auto entry =
+        std::find_if(g_scores.begin(), g_scores.end(), [&](const Score& score) { return score.opponent == opponent; });
+    if (entry == g_scores.end()) entry = g_scores.insert(g_scores.end(), {opponent});
+    return &*entry;
 }
 
 }  // namespace
 
 void MatchWinsCount(int winner) {
-    Score* score = CurrentScore();
-    if (!score) return;
+    const auto match = CurrentMatchSession();
+    Score* score = ScoreIn(match);
+    if (!match || !score) return;
     ++score->matches;
-    if (winner >= 0) ++(winner == LocalPlayer() ? score->mine : score->theirs);
+    if (winner >= 0) ++(winner == match->local_player ? score->mine : score->theirs);
     Log("match wins: we have %d, the other player %d, after %d matches", score->mine, score->theirs, score->matches);
 }
 
-bool MatchWinsUpdate() {
+auto MatchWinsUpdate() -> bool {
     FollowLobby();
     const uintptr_t battle = Read32(Rva(addr::kBattleModePtr));
     if (!battle || Read32(battle + addr::kBattleState) < kIntroState) return false;
     const uint32_t type = Read32(battle + kGameType);
-    return (type == kRoom || type == kCasual) && CurrentScore();
+    return (type == kRoom || type == kCasual) && ScoreIn(CurrentMatchSession());
 }
 
 void MatchWinsDraw() {
-    const Score* score = CurrentScore();
-    if (!score) return;
-    const int me = LocalPlayer();
+    const auto match = CurrentMatchSession();
+    const Score* score = ScoreIn(match);
+    if (!match || !score) return;
+    const int local_player = match->local_player;
     int wins[2];
-    wins[me] = score->mine;
-    wins[1 - me] = score->theirs;
+    wins[local_player] = score->mine;
+    wins[1 - local_player] = score->theirs;
     const uintptr_t battle = Read32(Rva(addr::kBattleModePtr));  // MatchWinsUpdate has checked it
     DrawMatchWins(ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, wins, score->matches,
                   int(Read32(battle + kWinsNeeded)));

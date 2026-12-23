@@ -33,7 +33,7 @@ struct Frame {
 };
 constexpr int kFrames = 32;
 Frame g_frames[kFrames];
-Frame& At(int number) { return g_frames[unsigned(number + kFrames) % kFrames]; }
+auto At(int number) -> Frame& { return g_frames[unsigned(number + kFrames) % kFrames]; }
 
 GekkoSession* g_session = nullptr;
 bool g_running = false;
@@ -51,48 +51,48 @@ void Sample() {
     g_fight.Take(g_now.data());
 }
 
-uint32_t Checksum() {
-    uint32_t h = 2166136261u;
+auto Checksum() -> uint32_t {
+    uint32_t hash = 2166136261u;
     for (size_t i = 0; i < g_drawing.size(); ++i) {
         if (g_drawing[i]) continue;
-        uint32_t v;
-        std::memcpy(&v, &g_now[i * 4], 4);
-        h = (h ^ v) * 16777619u;
-        h ^= h >> 15;
+        uint32_t field;
+        std::memcpy(&field, &g_now[i * 4], 4);
+        hash = (hash ^ field) * 16777619u;
+        hash ^= hash >> 15;
     }
-    return h;
+    return hash;
 }
 
-void Compare(const Frame& f) {
+void Compare(const Frame& frame) {
     ++g_replayed;
     bool wrong = false;
     for (size_t i = 0; i < g_drawing.size(); ++i) {
-        if (g_drawing[i] || std::memcmp(&g_now[i * 4], &f.after[i * 4], 4) == 0) continue;
+        if (g_drawing[i] || std::memcmp(&g_now[i * 4], &frame.after[i * 4], 4) == 0) continue;
         ++g_diffs[i];
         wrong = true;
     }
     g_wrong += wrong;
 }
 
-void Advance(const GekkoGameEvent& e, const std::function<void()>& tick) {
-    const auto& adv = e.data.adv;
-    Frame& f = At(adv.frame);
+void Advance(const GekkoGameEvent& event, const std::function<void()>& tick) {
+    const auto& adv = event.data.adv;
+    Frame& frame = At(adv.frame);
     const Frame& previous = At(adv.frame - 1);
-    f.number = adv.frame;
-    std::memcpy(f.held, adv.inputs, sizeof(f.held));
-    PlayerButtons b;
+    frame.number = adv.frame;
+    std::memcpy(frame.held, adv.inputs, sizeof(frame.held));
+    PlayerButtons buttons;
     for (int i = 0; i < 2; ++i) {
         // Pressed and released follow from the frame before, so every machine agrees on them.
         NetInput before = previous.number == adv.frame - 1 ? previous.held[i] : 0;
-        b.device[i] = PlayerDevice(i);
-        b.value[i] = {f.held[i], f.held[i] & ~before, before & ~f.held[i]};
+        buttons.device[i] = PlayerDevice(i);
+        buttons.value[i] = {frame.held[i], frame.held[i] & ~before, before & ~frame.held[i]};
     }
-    InputsForce(b, f.rest, adv.rolling_back);
+    InputsForce(buttons, frame.rest, adv.rolling_back);
     tick();
     InputsLive();
     Sample();
-    if (adv.rolling_back) Compare(f);
-    else f.after = g_now;
+    if (adv.rolling_back) Compare(frame);
+    else frame.after = g_now;
 }
 
 void Stop(const char* why) {
@@ -100,21 +100,21 @@ void Stop(const char* why) {
     g_running = false;
     SaveState(1);  // drop the history
     SetVerbose(true);
-    InputCounts c = TakeInputCounts();
+    InputCounts counts = TakeInputCounts();
     int played = std::max(g_ticks - kWatchTicks, 1);
     Log("GEKKO: %s after %d ticks: average %.2f ms per tick, worst %.2f", why, g_ticks - kWatchTicks,
         g_total_ms / played, g_worst_ms);
     Log("GEKKO:   %s: %d desyncs reported, %d ticks replayed, %d came out different, %d reads of other devices",
         g_desyncs || g_wrong ? "DIFFERENT" : g_replayed ? "PASS" : "NOTHING TESTED", g_desyncs, g_replayed, g_wrong,
-        c.unrecorded);
+        counts.unrecorded);
     LogSounds();
     LogTextures();
     int lines = 0;
-    for (auto& [i, n] : g_diffs)
-        if (++lines <= 100) Log("GEKKO:     %s differed on %d ticks", g_fight.NameOf(i * 4).c_str(), n);
+    for (auto& [index, count] : g_diffs)
+        if (++lines <= 100) Log("GEKKO:     %s differed on %d ticks", g_fight.NameOf(index * 4).c_str(), count);
 }
 
-bool StartSession() {
+auto StartSession() -> bool {
     if (!gekko_create(&g_session, GekkoStressSession)) return false;
     GekkoConfig config = {};
     config.num_players = 2;
@@ -129,16 +129,16 @@ bool StartSession() {
 }
 
 // Everything the session asks for, in order. False if a load failed.
-bool HandleEvents(const std::function<void()>& tick) {
+auto HandleEvents(const std::function<void()>& tick) -> bool {
     int count = 0;
     bool loaded = false, saved_since = false;  // in this update
     GekkoGameEvent** events = gekko_update_session(g_session, &count);
     for (int i = 0; i < count; ++i) {
-        const GekkoGameEvent& e = *events[i];
-        if (e.type == GekkoAdvanceEvent) {
-            Advance(e, tick);
-        } else if (e.type == GekkoSaveEvent) {
-            const auto& save = e.data.save;
+        const GekkoGameEvent& event = *events[i];
+        if (event.type == GekkoAdvanceEvent) {
+            Advance(event, tick);
+        } else if (event.type == GekkoSaveEvent) {
+            const auto& save = event.data.save;
             // The next rollback goes back to the first frame this one replays, so only that one
             // is saved, as limited saving does online. The stress session always asks for all.
             if (!saved_since) {
@@ -151,38 +151,38 @@ bool HandleEvents(const std::function<void()>& tick) {
             *save.checksum = Checksum();
             *save.state_len = sizeof(int);
             std::memcpy(save.state, &save.frame, sizeof(int));
-        } else if (e.type == GekkoLoadEvent) {
-            int frame = e.data.load.frame;
-            auto it = std::find(g_saved.begin(), g_saved.end(), frame);
-            if (it == g_saved.end() || !LoadState(size_t(g_saved.end() - it) - 1)) return false;
-            g_saved.erase(it + 1, g_saved.end());
+        } else if (event.type == GekkoLoadEvent) {
+            int frame = event.data.load.frame;
+            auto saved = std::find(g_saved.begin(), g_saved.end(), frame);
+            if (saved == g_saved.end() || !LoadState(size_t(g_saved.end() - saved) - 1)) return false;
+            g_saved.erase(saved + 1, g_saved.end());
             loaded = true;
         }
     }
     GekkoSessionEvent** notes = gekko_session_events(g_session, &count);
     for (int i = 0; i < count; ++i) {
         if (notes[i]->type != GekkoDesyncDetected) continue;
-        const auto& d = notes[i]->data.desynced;
+        const auto& desync = notes[i]->data.desynced;
         if (++g_desyncs <= 10)
-            Log("GEKKO: desync on frame %d: checksum %08x, first time %08x", d.frame, d.local_checksum,
-                d.remote_checksum);
+            Log("GEKKO: desync on frame %d: checksum %08x, first time %08x", desync.frame, desync.local_checksum,
+                desync.remote_checksum);
     }
     return true;
 }
 
 }  // namespace
 
-bool NetplayRunning() { return g_running; }
+auto NetplayRunning() -> bool { return g_running; }
 
 void NetplayStressStart() {
     if (g_running) return;
     SaveState(1);
     if (!g_fight.Find()) return;
     g_drawing.assign(g_fight.Size() / 4, false);
-    for (auto& f : g_fight.Fighters())
-        for (uint32_t off = 0; off < f.size; off += 4)
-            if (KnownDrawingField(off)) g_drawing[(f.sample_offset + off) / 4] = true;
-    for (Frame& f : g_frames) f.number = -1000;
+    for (auto& fighter : g_fight.Fighters())
+        for (uint32_t off = 0; off < fighter.size; off += 4)
+            if (KnownDrawingField(off)) g_drawing[(fighter.sample_offset + off) / 4] = true;
+    for (Frame& frame : g_frames) frame.number = -1000;
     g_diffs.clear();
     g_saved.clear();
     g_ticks = g_replayed = g_wrong = g_desyncs = 0;
@@ -222,12 +222,12 @@ void NetplayTick(const std::function<void()>& tick) {
         NetInput input = live.held | live.pressed;  // a tap shorter than a tick still counts
         gekko_add_local_input(g_session, i, &input);
     }
-    bool ok = HandleEvents(tick);
+    bool success = HandleEvents(tick);
     double took = NowMs() - start;
     g_total_ms += took;
     g_worst_ms = std::max(g_worst_ms, took);
     ++g_ticks;
-    if (!ok) Stop("a load failed");
+    if (!success) Stop("a load failed");
     else if (g_ticks == kWatchTicks + kSessionTicks) Stop("done");
 }
 

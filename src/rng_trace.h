@@ -6,7 +6,7 @@ namespace bsr {
 // Records every random number drawn on the game thread while the determinism test runs,
 // so two runs can be compared draw by draw. The first draw that differs names the code
 // that went a different way.
-bool RngTraceInit();
+auto RngTraceInit() -> bool;
 
 void RngTraceStart(bool replay);  // starts an empty recording for one run
 void RngTraceStop();

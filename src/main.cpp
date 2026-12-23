@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 
 #include "addresses.h"
 #include "log.h"
@@ -16,6 +17,7 @@
 #include "iat.h"
 #include "menu.h"
 #include "online.h"
+#include "pointer.h"
 #include "rematch.h"
 #include "settings.h"
 #include "version.h"
@@ -26,33 +28,34 @@
 #include "probe.h"
 #endif
 
-bool LoadRealWinmm();  // src/proxy/winmm_proxy.cpp
+auto LoadRealWinmm() -> bool;  // src/proxy/winmm_proxy.cpp
 
 namespace bsr {
 namespace {
 
-wchar_t g_ini[MAX_PATH];
+constexpr wchar_t kIniName[] = L"bsrollback.ini";
+wchar_t g_ini[MAX_PATH + std::size(kIniName)];  // room for the longest folder and the file name
 
 void FindIni() {
     GetModuleFileNameW(nullptr, g_ini, MAX_PATH);
     wchar_t* slash = wcsrchr(g_ini, L'\\');
     if (slash) *(slash + 1) = 0;
-    lstrcatW(g_ini, L"bsrollback.ini");
+    lstrcatW(g_ini, kIniName);
 }
 
-int IniInt(const wchar_t* section, const wchar_t* key, int def) {
+auto IniInt(const wchar_t* section, const wchar_t* key, int def) -> int {
     return static_cast<int>(GetPrivateProfileIntW(section, key, def, g_ini));
 }
 
-bool GameCodeReady() {
-    return std::memcmp(reinterpret_cast<const void*>(Rva(addr::kOriginalEntry)), addr::kOriginalEntryBytes,
+auto GameCodeReady() -> bool {
+    return std::memcmp(AsPointer<const void*>(Rva(addr::kOriginalEntry)), addr::kOriginalEntryBytes,
                        sizeof(addr::kOriginalEntryBytes)) == 0;
 }
 
 #if BSR_TESTS
 void LogRng(const char* label, uint32_t rva) {
-    const auto* s = reinterpret_cast<const uint32_t*>(Rva(rva));
-    Log("  %s state: %08x %08x %08x %08x", label, s[1], s[2], s[3], s[4]);
+    const auto* state = AsPointer<const uint32_t*>(Rva(rva));
+    Log("  %s state: %08x %08x %08x %08x", label, state[1], state[2], state[3], state[4]);
 }
 
 // Reads [probes] from the ini: name=0xRVA. Falls back to the built-in list.
@@ -84,17 +87,17 @@ void InstallProbes() {
 // The menu. Installed before the other hooks on the same imports, so it runs inside them:
 // drawing time is measured without the menu, and the hotkeys see what the game sees.
 decltype(&SwapBuffers) g_real_swap = nullptr;
-BOOL WINAPI SwapHook(HDC dc) {
+auto WINAPI SwapHook(HDC device_context) -> BOOL {
     FreezeFrame();
     ControllersUpdate();
-    MenuDraw(dc);
-    return g_real_swap(dc);
+    MenuDraw(device_context);
+    return g_real_swap(device_context);
 }
 decltype(&GetKeyboardState) g_real_keyboard = nullptr;
-BOOL WINAPI KeyboardHook(PBYTE keys) {
-    BOOL ok = g_real_keyboard(keys);
-    if (ok && keys) MenuFilterKeyboard(keys);
-    return ok;
+auto WINAPI KeyboardHook(PBYTE keys) -> BOOL {
+    BOOL success = g_real_keyboard(keys);
+    if (success && keys) MenuFilterKeyboard(keys);
+    return success;
 }
 void InstallMenu() {
     SettingsLoad(g_ini);
@@ -122,8 +125,8 @@ void InitOnce(const char* when) {
         (unsigned)GameBase(), when);
     LogSystem();
     CrashLogInit();
-    if (MH_STATUS s = MH_Initialize(); s != MH_OK) {
-        Log("MinHook init failed: %s", MH_StatusToString(s));
+    if (MH_STATUS status = MH_Initialize(); status != MH_OK) {
+        Log("MinHook init failed: %s", MH_StatusToString(status));
         return;
     }
 #if BSR_TESTS
@@ -150,7 +153,7 @@ void BeforeHeaps() {
     if (GameCodeReady()) InitOnce("before the game started");
 }
 
-DWORD WINAPI InitThread(void*) {
+auto WINAPI InitThread(void*) -> DWORD {
     // Safety net in case the hook above never runs.
     for (int waited = 0; !g_init_started; waited += 10) {
         if (GameCodeReady()) {
@@ -181,14 +184,14 @@ DWORD WINAPI InitThread(void*) {
 }  // namespace
 }  // namespace bsr
 
-BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
+auto WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) -> BOOL {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
         if (!LoadRealWinmm()) return FALSE;
         // Loader lock is held here: do the real work later.
         bsr::WatchedMemoryInit(&bsr::BeforeHeaps);
-        HANDLE t = CreateThread(nullptr, 0, bsr::InitThread, nullptr, 0, nullptr);
-        if (t) CloseHandle(t);
+        HANDLE thread = CreateThread(nullptr, 0, bsr::InitThread, nullptr, 0, nullptr);
+        if (thread) CloseHandle(thread);
     }
     return TRUE;
 }

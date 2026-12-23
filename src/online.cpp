@@ -16,6 +16,7 @@
 #include "log.h"
 #include "match_session.h"
 #include "online_round.h"
+#include "pointer.h"
 #include "settings.h"
 #include "shared_state.h"
 #include "spectators.h"
@@ -25,28 +26,29 @@
 namespace bsr {
 namespace {
 
-uint8_t Read8(uintptr_t a) { return *reinterpret_cast<const uint8_t*>(a); }
-uint16_t Read16(uintptr_t a) { return *reinterpret_cast<const uint16_t*>(a); }
-uint32_t Read32(uintptr_t a) { return *reinterpret_cast<const uint32_t*>(a); }
+auto Read8(uintptr_t address) -> uint8_t { return *AsPointer<const uint8_t*>(address); }
+auto Read16(uintptr_t address) -> uint16_t { return *AsPointer<const uint16_t*>(address); }
+auto Read32(uintptr_t address) -> uint32_t { return *AsPointer<const uint32_t*>(address); }
 
 // --- Steam's peer-to-peer packets, on a channel the game doesn't use.
 constexpr int kChannel = 71;
 struct Net {
-    bool(__cdecl* send)(void*, uint64_t to, const void*, uint32_t size, int type, int channel);
+    bool(__cdecl* send)(void*, uint64_t receiver, const void*, uint32_t size, int type, int channel);
     bool(__cdecl* available)(void*, uint32_t* size, int channel);
     bool(__cdecl* read)(void*, void*, uint32_t room, uint32_t* size, uint64_t* from, int channel);
     void* iface;
 };
 Net g_net = {};
 
-bool Connect() {
+auto Connect() -> bool {
     static bool tried = false;
     if (tried) return g_net.iface != nullptr;
     HMODULE dll = GetModuleHandleW(L"steam_api.dll");
     if (!dll) return false;
-    auto get = [&](auto& f, const char* name) {
-        f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(reinterpret_cast<void*>(GetProcAddress(dll, name)));
-        return f != nullptr;
+    auto get = [&](auto& function, const char* name) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(
+            reinterpret_cast<void*>(GetProcAddress(dll, name)));
+        return function != nullptr;
     };
     int(__cdecl * user)() = nullptr;
     int(__cdecl * pipe)() = nullptr;
@@ -107,25 +109,25 @@ struct Stats {
     uint16_t delay_min = 0xFFFF, delay_max = 0;
 } g_stats;
 
-State Sample() {
-    const SharedState s = ReadSharedState();
-    return {g_tick, s.rng, s.round, s.objects};
+auto Sample() -> State {
+    const SharedState state = ReadSharedState();
+    return {g_tick, state.rng, state.round, state.objects};
 }
 
 // The player we fight against, if they have the same version of the protocol, or 0. Others in the
 // lobby, watching or not, don't matter.
-uint64_t Peer() {
+auto Peer() -> uint64_t {
     const auto match = CurrentMatchSession();
     const uint64_t opponent = match ? match->Opponent() : 0;
-    for (auto& p : CurrentLobby().players)
-        if (opponent && !p.self && p.id == opponent && p.protocol == kProtocol) return opponent;
+    for (auto& player : CurrentLobby().players)
+        if (opponent && !player.self && player.id == opponent && player.protocol == kProtocol) return opponent;
     return 0;
 }
 
-bool PeerCanRollBack() {
+auto PeerCanRollBack() -> bool {
     const uint64_t peer = Peer();
-    for (auto& p : CurrentLobby().players)
-        if (p.id == peer) return p.rollback;
+    for (auto& player : CurrentLobby().players)
+        if (player.id == peer) return player.rollback;
     return false;
 }
 
@@ -156,18 +158,18 @@ void Receive(uint64_t peer) {
             else OnlineRoundPacket(round.round_id, data + sizeof(round), size - uint32_t(sizeof(round)));
             continue;
         }
-        Packet p;
-        if (size != sizeof(p)) continue;
-        std::memcpy(&p, data, sizeof(p));
-        if (p.magic != kMagic) continue;
+        Packet packet;
+        if (size != sizeof(packet)) continue;
+        std::memcpy(&packet, data, sizeof(packet));
+        if (packet.magic != kMagic) continue;
         uint32_t now = GetTickCount();
         if (!g_heard) Log("online: the other player's mod answers");
         g_heard = true;
         ++g_stats.received;
-        g_their_ms = p.sent_ms;
+        g_their_ms = packet.sent_ms;
         g_their_at = now;
-        if (p.echo_ms) {
-            uint32_t ping = now - p.echo_ms - p.echo_age_ms;
+        if (packet.echo_ms) {
+            uint32_t ping = now - packet.echo_ms - packet.echo_age_ms;
             if (ping < 10000) {
                 g_stats.ping_min = std::min(g_stats.ping_min, ping);
                 g_stats.ping_max = std::max(g_stats.ping_max, ping);
@@ -175,12 +177,14 @@ void Receive(uint64_t peer) {
                 ++g_stats.pings;
             }
         }
-        if (p.start != g_starts) continue;
+        if (packet.start != g_starts) continue;
         // Ours may be from later, or not there yet; ticks we haven't reached are simply not compared.
-        for (const State& s : g_states) {
-            if (s.tick != p.state.tick) continue;
-            bool rng = s.rng != p.state.rng, round = s.round != p.state.round, objects = s.objects != p.state.objects;
-            if ((rng || round || objects) && !(g_stats.rng + g_stats.round + g_stats.objects)) g_stats.first = s.tick;
+        for (const State& ours : g_states) {
+            if (ours.tick != packet.state.tick) continue;
+            bool rng = ours.rng != packet.state.rng, round = ours.round != packet.state.round,
+                 objects = ours.objects != packet.state.objects;
+            if ((rng || round || objects) && !(g_stats.rng + g_stats.round + g_stats.objects))
+                g_stats.first = ours.tick;
             ++g_stats.compared;
             g_stats.rng += rng;
             g_stats.round += round;
@@ -192,22 +196,24 @@ void Receive(uint64_t peer) {
 void Send(uint64_t peer, uint32_t back) {
     if (g_states.empty()) return;
     // An older state, so the other side has most likely reached that tick.
-    const State& s = g_states[g_states.size() - 1 - std::min<size_t>(back, g_states.size() - 1)];
+    const State& state = g_states[g_states.size() - 1 - std::min<size_t>(back, g_states.size() - 1)];
     uint32_t now = GetTickCount();
-    Packet p = {kMagic, now, g_their_ms, g_their_ms ? now - g_their_at : 0, g_starts, s};
-    if (g_net.send(g_net.iface, peer, &p, sizeof(p), 0, kChannel)) ++g_stats.sent;  // 0 = unreliable
+    Packet packet = {kMagic, now, g_their_ms, g_their_ms ? now - g_their_at : 0, g_starts, state};
+    if (g_net.send(g_net.iface, peer, &packet, sizeof(packet), 0, kChannel)) ++g_stats.sent;  // 0 = unreliable
 }
 
 void LogStats() {
-    const Stats& s = g_stats;
-    if (g_tick || s.received) {
+    const Stats& stats = g_stats;
+    if (g_tick || stats.received) {
         Log("online:   %u ticks since the start, %u waits for the other player (longest %u ticks), input delay %u to %u", g_tick,
-            s.waits, s.longest_wait, s.delay_max ? s.delay_min : 0, s.delay_max);
-        Log("online:   mod packets: %u sent, %u received; ping %u to %u ms, average %u", s.sent, s.received,
-            s.pings ? s.ping_min : 0, s.ping_max, s.pings ? uint32_t(s.ping_sum / s.pings) : 0);
+            stats.waits, stats.longest_wait, stats.delay_max ? stats.delay_min : 0, stats.delay_max);
+        Log("online:   mod packets: %u sent, %u received; ping %u to %u ms, average %u", stats.sent, stats.received,
+            stats.pings ? stats.ping_min : 0, stats.ping_max, stats.pings ? uint32_t(stats.ping_sum / stats.pings) : 0);
         Log("online:   %s: %u states compared; different: random numbers %u, round %u, objects %u (first on tick %u)",
-            !s.compared ? "NOTHING COMPARED" : s.rng + s.round + s.objects ? "DIFFERENT" : "SAME", s.compared, s.rng,
-            s.round, s.objects, s.first);
+            !stats.compared                           ? "NOTHING COMPARED"
+            : stats.rng + stats.round + stats.objects ? "DIFFERENT"
+                                                      : "SAME",
+            stats.compared, stats.rng, stats.round, stats.objects, stats.first);
     }
     g_stats = {};
 }
@@ -241,13 +247,13 @@ void LogChanges(uintptr_t n, bool ran) {
 constexpr uint32_t kFirstRollbackState = 9;  // the start of the round's intro
 bool g_round_tried = false;                  // once per synchronized start
 
-uint32_t BattleState() {
+auto BattleState() -> uint32_t {
     uint32_t mode = Read32(Rva(addr::kBattleModePtr));
     return mode ? Read32(mode + addr::kBattleState) : 0;
 }
 
 // Why this round can't be played with rollback, or nullptr.
-const char* WhyNot(uintptr_t n, int player) {
+auto WhyNot(uintptr_t n, int player) -> const char* {
     const uintptr_t common = Read32(n);
     if (!g_settings.rollback_enabled) return "rollback is switched off in the settings";
     if (player != 0 && player != 1) return "we aren't one of the fighters";
@@ -262,34 +268,34 @@ const char* WhyNot(uintptr_t n, int player) {
 void TryRound(uintptr_t n) {
     if (Read8(n + addr::kNetEnding) || BattleState() < kFirstRollbackState) return;
     g_round_tried = true;
-    int player = int(reinterpret_cast<uint32_t(__fastcall*)(uintptr_t)>(Rva(addr::kNetLocalPlayer))(Read32(n + 4)) & 0xFF);
-    const uint32_t id = RoundId(ReadSharedState(), g_tick);
+    int player = int(AsPointer<uint32_t(__fastcall*)(uintptr_t)>(Rva(addr::kNetLocalPlayer))(Read32(n + 4)) & 0xFF);
+    const uint32_t start_id = RoundId(ReadSharedState(), g_tick);
     const char* why = WhyNot(n, player);
-    Log("online: round %08x: %s (tick %u, match state %#x, we are player %d, session state %u)", id,
+    Log("online: round %08x: %s (tick %u, match state %#x, we are player %d, session state %u)", start_id,
         why ? why : "switching to rollback", g_tick, BattleState(), player + 1, Read32(Read32(n) + addr::kNetState));
     if (const auto match = CurrentMatchSession())
         Log("online:   P1 %s, P2 %s, %d watching, %u in the lobby", match->fighters[0] ? "known" : "NOT KNOWN",
             match->fighters[1] ? "known" : "NOT KNOWN", match->spectators, unsigned(CurrentLobby().players.size()));
-    if (!why) OnlineRoundStart({Peer(), player, id});
+    if (!why) OnlineRoundStart({Peer(), player, start_id});
     g_refusing = !OnlineRoundRunning();
 }
 
 using SessionTickFn = uint8_t(__cdecl*)();
 SessionTickFn g_orig_session_tick = nullptr;
 // Runs at the start of every tick. Returns whether the game may play this tick.
-uint8_t __cdecl SessionTickHook() {
-    const uintptr_t n = Read32(Rva(addr::kNetPtr));  // the caller has checked that it exists
+auto __cdecl SessionTickHook() -> uint8_t {
+    const uintptr_t net = Read32(Rva(addr::kNetPtr));  // the caller has checked that it exists
     if (OnlineRoundRunning()) {
         bool may = OnlineRoundMayTick();
-        *reinterpret_cast<uint8_t*>(n + addr::kNetWaited) = !may;
+        *AsPointer<uint8_t*>(net + addr::kNetWaited) = !may;
         return may;
     }
     OnlineRoundIdle();
     OnlineRoundBeforeNativeTick();
-    bool was_started = Read8(n + addr::kNetStarted) != 0;
+    bool was_started = Read8(net + addr::kNetStarted) != 0;
     uint8_t run = g_orig_session_tick();
-    bool session = Read8(n + addr::kNetSession) != 0;
-    bool started = session && Read8(n + addr::kNetStarted) != 0;
+    bool session = Read8(net + addr::kNetSession) != 0;
+    bool started = session && Read8(net + addr::kNetStarted) != 0;
     if (session && started && !was_started) {
         ++g_starts;
         g_tick = 0;
@@ -297,9 +303,9 @@ uint8_t __cdecl SessionTickHook() {
         g_states.clear();
         g_stats = {};
         Log("online: synchronized start %u, session object at %#x (%s saves), %u players in the lobby", g_starts,
-            unsigned(n), InSavedMemory(n) ? "in" : "not in", unsigned(CurrentLobby().players.size()));
+            unsigned(net), InSavedMemory(net) ? "in" : "not in", unsigned(CurrentLobby().players.size()));
     }
-    LogChanges(n, run);
+    LogChanges(net, run);
     SpectatorsWatch();
     if (!started) {
         if (was_started) {
@@ -310,7 +316,7 @@ uint8_t __cdecl SessionTickHook() {
         if (!session) { g_starts = 0; g_heard = false; g_their_ms = 0; }
         return run;
     }
-    uint16_t delay = Read16(n + addr::kNetDelay);
+    uint16_t delay = Read16(net + addr::kNetDelay);
     g_stats.delay_min = std::min(g_stats.delay_min, delay);
     g_stats.delay_max = std::max(g_stats.delay_max, delay);
     if (run) {
@@ -330,22 +336,22 @@ uint8_t __cdecl SessionTickHook() {
         static int turn = 0;
         if (++turn % kSendEvery == 0) Send(peer, 10);  // about a second old
     }
-    if (run && !g_round_tried) TryRound(n);  // takes effect on the next tick
+    if (run && !g_round_tried) TryRound(net);  // takes effect on the next tick
     return run;
 }
 
 }  // namespace
 
 void SetRollbackStart(RollbackStart start) { g_start = start; }
-RollbackStart CurrentRollbackStart() { return g_start; }
+auto CurrentRollbackStart() -> RollbackStart { return g_start; }
 
-bool OnlineInit() {
-    void* target = reinterpret_cast<void*>(Rva(addr::kSessionTick));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&SessionTickHook),
-                                reinterpret_cast<void**>(&g_orig_session_tick));
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("online: hook failed: %s", MH_StatusToString(s));
-    return s == MH_OK;
+auto OnlineInit() -> bool {
+    void* target = AsPointer<void*>(Rva(addr::kSessionTick));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&SessionTickHook),
+                                     reinterpret_cast<void**>(&g_orig_session_tick));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("online: hook failed: %s", MH_StatusToString(status));
+    return status == MH_OK;
 }
 
 void SendToPeer(uint64_t peer, uint32_t round_id, const void* data, uint32_t size) {
@@ -354,9 +360,9 @@ void SendToPeer(uint64_t peer, uint32_t round_id, const void* data, uint32_t siz
 
 void ReceiveFromPeer(uint64_t peer) { Receive(peer); }
 
-bool OnlineSession() {
-    uint32_t n = Read32(Rva(addr::kNetPtr));
-    return n && Read8(n + addr::kNetSession);
+auto OnlineSession() -> bool {
+    uint32_t net = Read32(Rva(addr::kNetPtr));
+    return net && Read8(net + addr::kNetSession);
 }
 
 }  // namespace bsr

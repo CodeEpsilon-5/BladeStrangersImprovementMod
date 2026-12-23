@@ -12,6 +12,7 @@
 #include "fight.h"
 #include "inputs.h"
 #include "log.h"
+#include "pointer.h"
 #include "rng_trace.h"
 #include "rtti.h"
 #include "state.h"
@@ -48,24 +49,24 @@ std::vector<bool> g_drawing;
 std::vector<uint8_t> g_after_tick;
 int g_first_rng_diff = -1;
 
-uint32_t Hash(const void* p, uint32_t size) {
-    auto* w = static_cast<const uint32_t*>(p);
-    uint32_t h = 2166136261u;
-    for (uint32_t i = 0; i < size / 4; ++i) h = (h ^ w[i]) * 16777619u;
-    return h;
+auto Hash(const void* data, uint32_t size) -> uint32_t {
+    auto* words = static_cast<const uint32_t*>(data);
+    uint32_t hash = 2166136261u;
+    for (uint32_t i = 0; i < size / 4; ++i) hash = (hash ^ words[i]) * 16777619u;
+    return hash;
 }
 
 void CountDifferences(const uint8_t* first, const uint8_t* second) {
     for (size_t i = 0; i < g_fields.size(); ++i) {
-        uint32_t a, b;
-        std::memcpy(&a, first + i * 4, 4);
-        std::memcpy(&b, second + i * 4, 4);
-        if (a == b) continue;
-        FieldDiff& f = g_fields[i];
-        if (f.ticks++ == 0) {
-            f.first_tick = g_index;
-            f.first_run = a;
-            f.replay = b;
+        uint32_t first_value, second_value;
+        std::memcpy(&first_value, first + i * 4, 4);
+        std::memcpy(&second_value, second + i * 4, 4);
+        if (first_value == second_value) continue;
+        FieldDiff& field = g_fields[i];
+        if (field.ticks++ == 0) {
+            field.first_tick = g_index;
+            field.first_run = first_value;
+            field.replay = second_value;
         }
     }
 }
@@ -80,16 +81,16 @@ void MarkDrawingFields() {
 
 // Logs every field of the fight that ever differed, earliest first, and picks the next
 // watchpoints. Returns the first tick with a difference that matters, or -1.
-int ReportFields() {
+auto ReportFields() -> int {
     int first_diff = -1;
     g_watch.clear();
     size_t base = 5;  // the battle RNG comes first in a sample
     for (size_t fi = 0; fi < g_fight.Fighters().size(); ++fi) {
-        auto& f = g_fight.Fighters()[fi];
+        auto& fighter = g_fight.Fighters()[fi];
         std::vector<uint32_t> bad;
         std::string drawing;
         int drawing_differ = 0;
-        for (uint32_t i = 0; i < f.size / 4; ++i) {
+        for (uint32_t i = 0; i < fighter.size / 4; ++i) {
             bool draw = g_drawing[base + i], known = KnownDrawingField(i * 4);
             if (draw && !known) {
                 char off[12];
@@ -99,39 +100,39 @@ int ReportFields() {
             if (!g_fields[base + i].ticks) continue;
             if (draw || known) ++drawing_differ; else bad.push_back(i);
         }
-        std::stable_sort(bad.begin(), bad.end(), [&](uint32_t x, uint32_t y) {
-            return g_fields[base + x].first_tick < g_fields[base + y].first_tick;
+        std::stable_sort(bad.begin(), bad.end(), [&](uint32_t left, uint32_t right) {
+            return g_fields[base + left].first_tick < g_fields[base + right].first_tick;
         });
         Log("SYNCTEST: %s: %zu fight fields differed at some point, plus %d drawing-only fields",
-            f.name.c_str(), bad.size(), drawing_differ);
+            fighter.name.c_str(), bad.size(), drawing_differ);
         Log("    drawing-only offsets besides the known ones:%s", drawing.c_str());
         if (!bad.empty()) {
-            int t = g_fields[base + bad[0]].first_tick;
-            if (first_diff < 0 || t < first_diff) first_diff = t;
+            int first_tick = g_fields[base + bad[0]].first_tick;
+            if (first_diff < 0 || first_tick < first_diff) first_diff = first_tick;
         }
         for (size_t k = 0; k < bad.size() && k < 40; ++k) {
-            const FieldDiff& d = g_fields[base + bad[k]];
-            float x, y;
-            std::memcpy(&x, &d.first_run, 4);
-            std::memcpy(&y, &d.replay, 4);
+            const FieldDiff& field = g_fields[base + bad[k]];
+            float first_value, replay_value;
+            std::memcpy(&first_value, &field.first_run, 4);
+            std::memcpy(&replay_value, &field.replay, 4);
             Log("    +%#x: from tick %d, on %d ticks: first run %08x (%g), replay %08x (%g)",
-                bad[k] * 4, d.first_tick, d.ticks, d.first_run, x, d.replay, y);
+                bad[k] * 4, field.first_tick, field.ticks, field.first_run, first_value, field.replay, replay_value);
         }
         int picked = 0;
-        for (uint32_t i : bad) {
-            std::pair<int, uint32_t> w{int(fi), i * 4};
-            if (picked < 2 && !g_watched.count(w)) { g_watch.push_back(w); ++picked; }
+        for (uint32_t index : bad) {
+            std::pair<int, uint32_t> target{int(fi), index * 4};
+            if (picked < 2 && !g_watched.count(target)) { g_watch.push_back(target); ++picked; }
         }
-        base += f.size / 4;
+        base += fighter.size / 4;
     }
     int others = 0;
     for (size_t i = base; i < g_fields.size(); ++i) {  // the round and the other objects
-        const FieldDiff& d = g_fields[i];
-        if (!d.ticks || g_drawing[i]) continue;
-        if (first_diff < 0 || d.first_tick < first_diff) first_diff = d.first_tick;
+        const FieldDiff& field = g_fields[i];
+        if (!field.ticks || g_drawing[i]) continue;
+        if (first_diff < 0 || field.first_tick < first_diff) first_diff = field.first_tick;
         if (++others <= 40)
             Log("    %s: from tick %d, on %d ticks: first run %08x, replay %08x", g_fight.NameOf(i * 4).c_str(),
-                d.first_tick, d.ticks, d.first_run, d.replay);
+                field.first_tick, field.ticks, field.first_run, field.replay);
     }
     Log("SYNCTEST: round and other objects: %d fields differed", others);
     return first_diff;
@@ -142,32 +143,33 @@ void CompareEndState() {
     std::unordered_map<std::string, int> differing;
     size_t same = 0, diff = 0, missing = 0, extra = 0;
     std::unordered_map<uintptr_t, ObjectHash> now;
-    ForEachMainBlock([&](uintptr_t p, uint32_t size) { now[p] = {size, Hash(reinterpret_cast<void*>(p), size)}; });
-    for (auto& [p, h] : g_end_state) {
-        auto it = now.find(p);
-        if (it == now.end() || it->second.size != h.size) { ++missing; continue; }
-        if (it->second.hash == h.hash) { ++same; continue; }
+    ForEachMainBlock([&](uintptr_t block, uint32_t size) { now[block] = {size, Hash(AsPointer<void*>(block), size)}; });
+    for (auto& [block, object] : g_end_state) {
+        auto entry = now.find(block);
+        if (entry == now.end() || entry->second.size != object.size) { ++missing; continue; }
+        if (entry->second.hash == object.hash) { ++same; continue; }
         ++diff;
-        const char* cls = ClassNameOf(p);
-        ++differing[cls ? cls : "(no class) " + std::to_string(h.size) + " bytes"];
+        const char* cls = ClassNameOf(block);
+        ++differing[cls ? cls : "(no class) " + std::to_string(object.size) + " bytes"];
     }
-    for (auto& [p, h] : now) if (!g_end_state.count(p)) ++extra;
+    for (auto& [block, object] : now) if (!g_end_state.count(block)) ++extra;
     Log("SYNCTEST: Main heap after %d ticks: %zu blocks identical, %zu differ, %zu missing, %zu extra",
         kSyncTicks, same, diff, missing, extra);
     std::vector<std::pair<std::string, int>> top(differing.begin(), differing.end());
-    std::sort(top.begin(), top.end(), [](auto& x, auto& y) { return x.second > y.second; });
+    std::sort(top.begin(), top.end(), [](auto& left, auto& right) { return left.second > right.second; });
     for (size_t i = 0; i < top.size() && i < 25; ++i) Log("    %4d x %s", top[i].second, top[i].first.c_str());
 }
 
 }  // namespace
 
-bool SyncTestRunning() { return g_phase != Phase::kIdle; }
+auto SyncTestRunning() -> bool { return g_phase != Phase::kIdle; }
 
 void SyncTestStart() {
     if (SyncTestRunning()) return;
     SaveState(1);
     if (!g_fight.Find()) return;
-    for (auto& f : g_fight.Fighters()) Log("SYNCTEST: fighter %s at %#x", f.name.c_str(), (unsigned)f.addr);
+    for (auto& fighter : g_fight.Fighters())
+        Log("SYNCTEST: fighter %s at %#x", fighter.name.c_str(), (unsigned)fighter.addr);
     g_inputs.assign(kSyncTicks, {});
     g_samples.assign(g_fight.Size() * kSyncTicks, 0);
     g_index = 0;
@@ -178,12 +180,13 @@ void SyncTestStart() {
     g_first_rng_diff = -1;
     g_phase = Phase::kRecord;
     std::vector<WatchTarget> targets;
-    for (auto& [fi, off] : g_watch) {
-        if (fi >= int(g_fight.Fighters().size()) || off >= g_fight.Fighters()[fi].size) continue;
+    for (auto& [fighter_index, off] : g_watch) {
+        if (fighter_index >= int(g_fight.Fighters().size()) || off >= g_fight.Fighters()[fighter_index].size) continue;
         char off_text[16];
         snprintf(off_text, sizeof(off_text), "+%#x", off);
-        targets.push_back({g_fight.Fighters()[fi].addr + off, g_fight.Fighters()[fi].name + off_text});
-        g_watched.insert({fi, off});
+        targets.push_back(
+            {g_fight.Fighters()[fighter_index].addr + off, g_fight.Fighters()[fighter_index].name + off_text});
+        g_watched.insert({fighter_index, off});
     }
     WatchStart(targets);
     WatchRun(0);
@@ -196,8 +199,8 @@ void SyncTestBeforeTick() {
     MarkDrawingFields();
     if (g_phase == Phase::kRecord && g_index == kSyncTicks) {
         g_end_state.clear();
-        ForEachMainBlock([](uintptr_t p, uint32_t size) {
-            g_end_state[p] = {size, Hash(reinterpret_cast<void*>(p), size)};
+        ForEachMainBlock([](uintptr_t block, uint32_t size) {
+            g_end_state[block] = {size, Hash(AsPointer<void*>(block), size)};
         });
         WatchRun(-1);
         RngTraceStop();

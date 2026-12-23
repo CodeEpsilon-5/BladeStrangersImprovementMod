@@ -11,7 +11,7 @@ constexpr int kMaxProbes = 16;
 
 void ProbeInit();
 // Installs a probe. Returns false if the slot is used or MinHook refused.
-bool ProbeAdd(const char* name, uint32_t rva);
+auto ProbeAdd(const char* name, uint32_t rva) -> bool;
 // Writes calls/second, top callers and top `this` values to the log, then resets.
 void ProbeReport();
 

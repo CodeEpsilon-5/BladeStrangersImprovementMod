@@ -8,6 +8,7 @@
 #include "joystick_slots.h"
 #include "log.h"
 #include "menu.h"
+#include "pointer.h"
 
 namespace bsr {
 namespace {
@@ -29,42 +30,42 @@ struct Lock {
     ~Lock() { LeaveCriticalSection(&g_lock); }
 };
 
-JoystickSlots::Model ModelOf(const JOYCAPSW& c) { return MAKELONG(c.wMid, c.wPid); }
+auto ModelOf(const JOYCAPSW& caps) -> JoystickSlots::Model { return MAKELONG(caps.wMid, caps.wPid); }
 
 // The system number to read for a game number, or -1 while that controller is lost.
-int RealFor(UINT_PTR game) {
-    Lock l;
+auto RealFor(UINT_PTR game) -> int {
+    Lock lock;
     return g_slots.Lost(static_cast<int>(game)) ? -1 : g_slots.Real(static_cast<int>(game));
 }
 
-MMRESULT WINAPI PosHook(UINT id, LPJOYINFOEX info) {
-    if (id >= JoystickSlots::kCount) return g_real_pos(id, info);
-    const int real = RealFor(id);
+auto WINAPI PosHook(UINT joystick_id, LPJOYINFOEX info) -> MMRESULT {
+    if (joystick_id >= JoystickSlots::kCount) return g_real_pos(joystick_id, info);
+    const int real = RealFor(joystick_id);
     if (real < 0) return JOYERR_UNPLUGGED;
-    const MMRESULT r = g_real_pos(real, info);
+    const MMRESULT result = g_real_pos(real, info);
     bool lost;
     {
-        Lock l;
-        lost = g_slots.OnRead(id, r == JOYERR_NOERROR);
+        Lock lock;
+        lost = g_slots.OnRead(joystick_id, result == JOYERR_NOERROR);
     }
     if (lost) {
-        Log("controllers: %u lost (system number %d, error %u)", id, real, r);
+        Log("controllers: %u lost (system number %d, error %u)", joystick_id, real, result);
         InterlockedExchange(&g_lost_news, 1);
         SetEvent(g_wake);
     }
-    return r;
+    return result;
 }
 
-MMRESULT WINAPI CapsHook(UINT_PTR id, LPJOYCAPSW caps, UINT size) {
-    if (id >= JoystickSlots::kCount) return g_real_caps(id, caps, size);
-    const int real = RealFor(id);
+auto WINAPI CapsHook(UINT_PTR joystick_id, LPJOYCAPSW caps, UINT size) -> MMRESULT {
+    if (joystick_id >= JoystickSlots::kCount) return g_real_caps(joystick_id, caps, size);
+    const int real = RealFor(joystick_id);
     if (real < 0) return JOYERR_UNPLUGGED;
-    const MMRESULT r = g_real_caps(real, caps, size);
-    if (r == JOYERR_NOERROR) {
-        Lock l;
-        g_slots.SetModel(static_cast<int>(id), ModelOf(*caps));
+    const MMRESULT result = g_real_caps(real, caps, size);
+    if (result == JOYERR_NOERROR) {
+        Lock lock;
+        g_slots.SetModel(static_cast<int>(joystick_id), ModelOf(*caps));
     }
-    return r;
+    return result;
 }
 
 // Offers every controller that isn't in use to the slots. Asking for numbers that have no
@@ -72,7 +73,7 @@ MMRESULT WINAPI CapsHook(UINT_PTR id, LPJOYCAPSW caps, UINT size) {
 void Scan() {
     for (int real = 0; real < JoystickSlots::kCount; ++real) {
         {
-            Lock l;
+            Lock lock;
             if (!g_slots.AnyLost()) return;
             if (g_slots.InUse(real)) continue;
         }
@@ -84,7 +85,7 @@ void Scan() {
         if (g_real_caps(real, &caps, sizeof(caps)) != JOYERR_NOERROR) continue;
         int game;
         {
-            Lock l;
+            Lock lock;
             game = g_slots.Offer(real, ModelOf(caps));
         }
         if (game < 0) continue;
@@ -94,7 +95,7 @@ void Scan() {
 }
 
 // Looking for controllers can take many milliseconds, so it happens here, and only while one is lost.
-DWORD WINAPI ScanThread(void*) {
+auto WINAPI ScanThread(void*) -> DWORD {
     const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
     auto reload = reinterpret_cast<decltype(&joyConfigChanged)>(
         reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"winmm.dll"), "joyConfigChanged")));
@@ -103,7 +104,7 @@ DWORD WINAPI ScanThread(void*) {
         for (DWORD waited = 0;; waited += kScanMs) {
             Scan();
             {
-                Lock l;
+                Lock lock;
                 if (!g_slots.AnyLost()) break;
             }
             Sleep(kScanMs);
@@ -118,22 +119,22 @@ DWORD WINAPI ScanThread(void*) {
 // RDeviceImpl, which serves rebound buttons, gives up after one failed read. A load can also bring
 // back its "gave up" state, so this looks at the object itself and not at what was done before.
 void ReviveDevices() {
-    const uintptr_t manager = *reinterpret_cast<uint32_t*>(Rva(addr::kInputManagerPtr));
+    const uintptr_t manager = *AsPointer<uint32_t*>(Rva(addr::kInputManagerPtr));
     if (!manager) return;
-    const auto* it = *reinterpret_cast<uint32_t**>(manager + addr::kInputJoysticksOffset);
-    const auto* end = *reinterpret_cast<uint32_t**>(manager + addr::kInputJoysticksOffset + 4);
-    for (; it != end; ++it) {
-        if (!*it) continue;
-        const uintptr_t device = *reinterpret_cast<uint32_t*>(*it + 0xC);
-        if (!device || *reinterpret_cast<uint8_t*>(device + addr::kJoystickHasCaps)) continue;
-        const uint32_t id = *reinterpret_cast<uint32_t*>(device + addr::kJoystickId);
-        if (id >= JoystickSlots::kCount) continue;
+    const auto* entry = *AsPointer<uint32_t**>(manager + addr::kInputJoysticksOffset);
+    const auto* end = *AsPointer<uint32_t**>(manager + addr::kInputJoysticksOffset + 4);
+    for (; entry != end; ++entry) {
+        if (!*entry) continue;
+        const uintptr_t device = *AsPointer<uint32_t*>(*entry + 0xC);
+        if (!device || *AsPointer<uint8_t*>(device + addr::kJoystickHasCaps)) continue;
+        const uint32_t joystick_id = *AsPointer<uint32_t*>(device + addr::kJoystickId);
+        if (joystick_id >= JoystickSlots::kCount) continue;
         {
-            Lock l;
-            if (!g_slots.Revived(static_cast<int>(id))) continue;
+            Lock lock;
+            if (!g_slots.Revived(static_cast<int>(joystick_id))) continue;
         }
-        *reinterpret_cast<uint8_t*>(device + addr::kJoystickConnected) = 0;  // else it sees no change
-        reinterpret_cast<void(__fastcall*)(uintptr_t)>(Rva(addr::kJoystickRefresh))(device);
+        *AsPointer<uint8_t*>(device + addr::kJoystickConnected) = 0;  // else it sees no change
+        AsPointer<void(__fastcall*)(uintptr_t)>(Rva(addr::kJoystickRefresh))(device);
     }
 }
 
@@ -142,12 +143,12 @@ void ReviveDevices() {
 void ControllersInit() {
     InitializeCriticalSection(&g_lock);
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    HANDLE t = g_wake ? CreateThread(nullptr, 0, ScanThread, nullptr, 0, nullptr) : nullptr;
-    if (!t) {
+    HANDLE thread = g_wake ? CreateThread(nullptr, 0, ScanThread, nullptr, 0, nullptr) : nullptr;
+    if (!thread) {
         Log("controllers: could not start, reconnecting won't work");
         return;
     }
-    CloseHandle(t);
+    CloseHandle(thread);
     if (!PatchIat(addr::kIatJoyGetPosEx, &PosHook, &g_real_pos) ||
         !PatchIat(addr::kIatJoyGetDevCapsW, &CapsHook, &g_real_caps))
         Log("controllers: could not install the hooks");

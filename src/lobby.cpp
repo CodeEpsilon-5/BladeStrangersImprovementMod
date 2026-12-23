@@ -60,7 +60,7 @@ void __thiscall RunCallResult(Callback*, void* data, bool failed, uint64_t) {
     if (!failed) Entered(data);
 }
 void __thiscall Run(Callback*, void* data) { Entered(data); }
-int __thiscall Size(Callback*) { return 24; }  // sizeof(LobbyEnter_t)
+auto __thiscall Size(Callback*) -> int { return 24; }  // sizeof(LobbyEnter_t)
 
 const void* const kVtable[] = {reinterpret_cast<const void*>(&RunCallResult), reinterpret_cast<const void*>(&Run),
                                reinterpret_cast<const void*>(&Size)};
@@ -70,93 +70,94 @@ Lobby g_lobby;
 
 enum class Ready { kNo, kYes, kNever };
 
-Ready Connect() {
+auto Connect() -> Ready {
     HMODULE dll = GetModuleHandleW(L"steam_api.dll");  // the game loads it when it first needs it
     if (!dll) return Ready::kNo;
-    Steam& s = g_steam;
-    bool ok = true;
-    auto get = [&](auto& f, const char* name) {
-        f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(reinterpret_cast<void*>(GetProcAddress(dll, name)));
-        if (f) return;
+    Steam& steam = g_steam;
+    bool complete = true;
+    auto get = [&](auto& function, const char* name) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(
+            reinterpret_cast<void*>(GetProcAddress(dll, name)));
+        if (function) return;
         Log("lobby: steam_api.dll has no %s", name);
-        ok = false;
+        complete = false;
     };
-    get(s.user, "SteamAPI_GetHSteamUser");
-    get(s.pipe, "SteamAPI_GetHSteamPipe");
-    get(s.client, "SteamClient");
-    get(s.get_user, "SteamAPI_ISteamClient_GetISteamUser");
-    get(s.get_friends, "SteamAPI_ISteamClient_GetISteamFriends");
-    get(s.get_matchmaking, "SteamAPI_ISteamClient_GetISteamMatchmaking");
-    get(s.register_callback, "SteamAPI_RegisterCallback");
-    get(s.self_id, "SteamAPI_ISteamUser_GetSteamID");
-    get(s.name, "SteamAPI_ISteamFriends_GetFriendPersonaName");
-    get(s.members, "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers");
-    get(s.member, "SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex");
-    get(s.get_data, "SteamAPI_ISteamMatchmaking_GetLobbyMemberData");
-    get(s.set_data, "SteamAPI_ISteamMatchmaking_SetLobbyMemberData");
-    if (!ok) return Ready::kNever;
-    int user = s.user(), pipe = s.pipe();
+    get(steam.user, "SteamAPI_GetHSteamUser");
+    get(steam.pipe, "SteamAPI_GetHSteamPipe");
+    get(steam.client, "SteamClient");
+    get(steam.get_user, "SteamAPI_ISteamClient_GetISteamUser");
+    get(steam.get_friends, "SteamAPI_ISteamClient_GetISteamFriends");
+    get(steam.get_matchmaking, "SteamAPI_ISteamClient_GetISteamMatchmaking");
+    get(steam.register_callback, "SteamAPI_RegisterCallback");
+    get(steam.self_id, "SteamAPI_ISteamUser_GetSteamID");
+    get(steam.name, "SteamAPI_ISteamFriends_GetFriendPersonaName");
+    get(steam.members, "SteamAPI_ISteamMatchmaking_GetNumLobbyMembers");
+    get(steam.member, "SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex");
+    get(steam.get_data, "SteamAPI_ISteamMatchmaking_GetLobbyMemberData");
+    get(steam.set_data, "SteamAPI_ISteamMatchmaking_SetLobbyMemberData");
+    if (!complete) return Ready::kNever;
+    int user = steam.user(), pipe = steam.pipe();
     if (!user || !pipe) return Ready::kNo;  // the game hasn't started Steam yet
-    Iface client = s.client();
+    Iface client = steam.client();
     if (!client) return Ready::kNo;
-    s.user_iface = s.get_user(client, user, pipe, "SteamUser019");
-    s.friends = s.get_friends(client, user, pipe, "SteamFriends015");
-    s.matchmaking = s.get_matchmaking(client, user, pipe, "SteamMatchMaking009");
-    if (!s.user_iface || !s.friends || !s.matchmaking) {
+    steam.user_iface = steam.get_user(client, user, pipe, "SteamUser019");
+    steam.friends = steam.get_friends(client, user, pipe, "SteamFriends015");
+    steam.matchmaking = steam.get_matchmaking(client, user, pipe, "SteamMatchMaking009");
+    if (!steam.user_iface || !steam.friends || !steam.matchmaking) {
         Log("lobby: Steam interfaces not available");
         return Ready::kNever;
     }
-    s.register_callback(&g_callback, kLobbyEnter);
+    steam.register_callback(&g_callback, kLobbyEnter);
     Log("lobby: connected to Steam");
     return Ready::kYes;
 }
 
-void ReadModEntry(const char* text, LobbyPlayer& p) {
+void ReadModEntry(const char* text, LobbyPlayer& player) {
     if (!text || !*text) return;
     char* end = nullptr;
     long protocol = strtol(text, &end, 10);
     if (protocol <= 0 || protocol > 1000000 || *end != ':') return;
-    p.protocol = static_cast<int>(protocol);
+    player.protocol = static_cast<int>(protocol);
     // Another player wrote this: keep it short and plain.
-    const char* c = end + 1;
-    for (; *c && *c != ':' && p.version.size() < 16; ++c)
-        if (*c > 32 && *c < 127) p.version += *c;
-    p.rollback = strcmp(c, ":off") != 0;
+    const char* letter = end + 1;
+    for (; *letter && *letter != ':' && player.version.size() < 16; ++letter)
+        if (*letter > 32 && *letter < 127) player.version += *letter;
+    player.rollback = strcmp(letter, ":off") != 0;
 }
 
 // Empty if we aren't in that lobby (any more): Steam doesn't tell us when the game leaves one.
-Lobby Read(uint64_t id) {
-    const Steam& s = g_steam;
-    Lobby l;
-    uint64_t self = s.self_id(s.user_iface);
-    int count = std::min(s.members(s.matchmaking, id), 250);
-    bool in = false;
+auto Read(uint64_t lobby_id) -> Lobby {
+    const Steam& steam = g_steam;
+    Lobby lobby;
+    uint64_t self = steam.self_id(steam.user_iface);
+    int count = std::min(steam.members(steam.matchmaking, lobby_id), 250);
+    bool present = false;
     for (int i = 0; i < count; ++i) {
-        LobbyPlayer p;
-        p.id = s.member(s.matchmaking, id, i);
-        if (!p.id) continue;
-        const char* name = s.name(s.friends, p.id);
-        p.name = name ? name : "";
-        p.self = p.id == self;
-        in |= p.self;
-        ReadModEntry(s.get_data(s.matchmaking, id, p.id, kKey), p);
-        l.players.push_back(std::move(p));
+        LobbyPlayer player;
+        player.id = steam.member(steam.matchmaking, lobby_id, i);
+        if (!player.id) continue;
+        const char* name = steam.name(steam.friends, player.id);
+        player.name = name ? name : "";
+        player.self = player.id == self;
+        present |= player.self;
+        ReadModEntry(steam.get_data(steam.matchmaking, lobby_id, player.id, kKey), player);
+        lobby.players.push_back(std::move(player));
     }
-    if (!in) return {};
-    l.id = id;
-    for (LobbyPlayer& p : l.players) {
-        if (!p.self) continue;
+    if (!present) return {};
+    lobby.id = lobby_id;
+    for (LobbyPlayer& player : lobby.players) {
+        if (!player.self) continue;
         const bool rollback = CurrentRollbackStart() != RollbackStart::kFailed;
-        if (p.protocol != kProtocol || p.version != kModVersion || p.rollback != rollback) {
+        if (player.protocol != kProtocol || player.version != kModVersion || player.rollback != rollback) {
             char mine[32];
             snprintf(mine, sizeof(mine), "%d:%s%s", kProtocol, kModVersion, rollback ? "" : ":off");
-            s.set_data(s.matchmaking, id, kKey, mine);
+            steam.set_data(steam.matchmaking, lobby_id, kKey, mine);
         }
-        p.protocol = kProtocol;
-        p.version = kModVersion;
-        p.rollback = rollback;
+        player.protocol = kProtocol;
+        player.version = kModVersion;
+        player.rollback = rollback;
     }
-    return l;
+    return lobby;
 }
 
 }  // namespace
@@ -182,16 +183,16 @@ void LobbyUpdate() {
     }
     if (!gone.empty()) {
         std::lock_guard hold(g_lock);
-        for (uint64_t id : gone) std::erase(g_entered, id);
+        for (uint64_t lobby_id : gone) std::erase(g_entered, lobby_id);
     }
     if (found.id != g_lobby.id || found.players.size() != g_lobby.players.size()) {
-        auto modded = std::count_if(found.players.begin(), found.players.end(), [](auto& p) { return p.protocol != 0; });
+        auto modded = std::count_if(found.players.begin(), found.players.end(), [](auto& player) { return player.protocol != 0; });
         if (found.id) Log("lobby: %zu players, %d with the mod", found.players.size(), int(modded));
         else Log("lobby: left");
     }
     g_lobby = std::move(found);
 }
 
-const Lobby& CurrentLobby() { return g_lobby; }
+auto CurrentLobby() -> const Lobby& { return g_lobby; }
 
 }  // namespace bsr

@@ -8,6 +8,7 @@
 
 #include "addresses.h"
 #include "log.h"
+#include "pointer.h"
 #include "rtti.h"
 
 namespace bsr {
@@ -18,13 +19,13 @@ constexpr uint32_t kHeld = 0x3C, kPlaying = 0x40;
 
 uint32_t g_corrected = 0;  // counts lowered since the game started
 
-uint32_t& Word(uintptr_t a) { return *reinterpret_cast<uint32_t*>(a); }
+auto Word(uintptr_t address) -> uint32_t& { return *AsPointer<uint32_t*>(address); }
 
-bool IsSoundData(uintptr_t obj) {
+auto IsSoundData(uintptr_t obj) -> bool {
     return obj >= 0x10000 && !(obj & 3) && Readable(obj, 0x48) && Word(obj) == Rva(addr::kSoundDataVtable);
 }
 
-uintptr_t SlotData(uint32_t i) { return Word(Rva(addr::kVoiceSlots) + i * addr::kVoiceSlotSize); }
+auto SlotData(uint32_t index) -> uintptr_t { return Word(Rva(addr::kVoiceSlots) + index * addr::kVoiceSlotSize); }
 
 constexpr uint32_t kLineWaitTicks = 120;
 LineWait g_wait;
@@ -32,7 +33,7 @@ bool g_fixed_wait = false;
 uint32_t& (*g_tick_counter)() = nullptr;
 using LinePlayingFn = int(__fastcall*)(uint32_t fighter, void*);
 LinePlayingFn g_orig_line_playing = nullptr;
-int __fastcall LinePlayingHook(uint32_t fighter, void* edx) {
+auto __fastcall LinePlayingHook(uint32_t fighter, void* edx) -> int {
     uint32_t now = (*g_tick_counter)();
     if (now - g_wait.last > 1) g_wait.start = now;  // not asked on the previous tick: a new wait
     g_wait.last = now;
@@ -42,19 +43,19 @@ int __fastcall LinePlayingHook(uint32_t fighter, void* edx) {
 
 }  // namespace
 
-bool LineWaitInit(uint32_t& (*tick_counter)()) {
+auto LineWaitInit(uint32_t& (*tick_counter)()) -> bool {
     g_tick_counter = tick_counter;
-    void* target = reinterpret_cast<void*>(Rva(addr::kLinePlaying));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&LinePlayingHook),
-                                reinterpret_cast<void**>(&g_orig_line_playing));
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("voices: hook failed: %s", MH_StatusToString(s));
-    return s == MH_OK;
+    void* target = AsPointer<void*>(Rva(addr::kLinePlaying));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&LinePlayingHook),
+                                     reinterpret_cast<void**>(&g_orig_line_playing));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("voices: hook failed: %s", MH_StatusToString(status));
+    return status == MH_OK;
 }
-void FixedLineWait(bool on) { g_fixed_wait = on; }
-LineWait& CurrentLineWait() { return g_wait; }
+void FixedLineWait(bool enabled) { g_fixed_wait = enabled; }
+auto CurrentLineWait() -> LineWait& { return g_wait; }
 
-std::vector<uintptr_t> PlayingSounds() {
+auto PlayingSounds() -> std::vector<uintptr_t> {
     std::vector<uintptr_t> out;
     uintptr_t mgr = Word(Rva(addr::kSoundManagerPtr));
     if (!mgr) return out;
@@ -66,7 +67,7 @@ std::vector<uintptr_t> PlayingSounds() {
     return out;
 }
 
-std::vector<uintptr_t> FixPlayCounts(const std::vector<uintptr_t>& at_save, bool (*restored)(uintptr_t)) {
+auto FixPlayCounts(const std::vector<uintptr_t>& at_save, bool (*restored)(uintptr_t)) -> std::vector<uintptr_t> {
     std::vector<uintptr_t> playing = PlayingSounds();
     // Only these can have a wrong count: anything else was silent at the save and is now.
     std::vector<uintptr_t> check = at_save;
@@ -78,11 +79,11 @@ std::vector<uintptr_t> FixPlayCounts(const std::vector<uintptr_t>& at_save, bool
     std::vector<uintptr_t> changed;
     for (uintptr_t obj : check) {
         if (!restored(obj) || !IsSoundData(obj)) continue;
-        uint32_t n = uint32_t(std::count(playing.begin(), playing.end(), obj));
-        if (Word(obj + kPlaying) == n && Word(obj + kHeld) == n) continue;
-        if (Word(obj + kPlaying) > n) ++g_corrected;
-        Word(obj + kPlaying) = n;
-        Word(obj + kHeld) = n;
+        uint32_t count = uint32_t(std::count(playing.begin(), playing.end(), obj));
+        if (Word(obj + kPlaying) == count && Word(obj + kHeld) == count) continue;
+        if (Word(obj + kPlaying) > count) ++g_corrected;
+        Word(obj + kPlaying) = count;
+        Word(obj + kHeld) = count;
         changed.push_back(obj);
     }
     return changed;

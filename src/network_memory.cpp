@@ -11,17 +11,18 @@
 
 #include "addresses.h"
 #include "log.h"
+#include "pointer.h"
 #include "rtti.h"
 #include "state.h"
 
 namespace bsr {
 namespace {
 
-bool IsNetworkClass(const char* c) {
-    if (!c) return false;
+auto IsNetworkClass(const char* class_name) -> bool {
+    if (!class_name) return false;
     for (const char* part : {"RSessionManager@@", "matchmaking@rr@@", "RMatchmaker@@", "SessionWorkerThread@@",
                              "SessionGroup@@", "NetPlayStatus@@", "NetPlayManager@@", "RInvitationBox@@"})
-        if (std::strstr(c, part)) return true;
+        if (std::strstr(class_name, part)) return true;
     return false;
 }
 
@@ -36,73 +37,73 @@ void NetworkMemoryProtect() {
     g_others.clear();
     g_plain = g_bytes = 0;
     std::map<uintptr_t, uint32_t> blocks;
-    ForEachMainBlock([&](uintptr_t a, uint32_t size) { blocks[a] = size; });
+    ForEachMainBlock([&](uintptr_t block, uint32_t size) { blocks[block] = size; });
 
-    const uintptr_t n = *reinterpret_cast<uint32_t*>(Rva(addr::kNetPtr));
-    const uintptr_t common = *reinterpret_cast<uint32_t*>(n);  // NetComData2: only the game thread writes it, in ticks
+    const uintptr_t net = *AsPointer<uint32_t*>(Rva(addr::kNetPtr));
+    const uintptr_t common = *AsPointer<uint32_t*>(net);  // NetComData2: only the game thread writes it, in ticks
     std::vector<KeptBlock> kept;
-    std::set<uintptr_t> seen = {n, common};
+    std::set<uintptr_t> seen = {net, common};
     std::vector<std::pair<uintptr_t, int>> todo;  // block, steps from the nearest network object
-    auto look = [&](uintptr_t a, int steps) {
-        auto it = blocks.upper_bound(a);
-        if (it == blocks.begin()) return;
-        --it;
-        if (a - it->first + 4 > it->second || a % 4) return;
-        const char* cls = ClassNameOfVtable(*reinterpret_cast<uint32_t*>(a));
-        if (a != it->first) {
+    auto look = [&](uintptr_t address, int steps) {
+        auto block = blocks.upper_bound(address);
+        if (block == blocks.begin()) return;
+        --block;
+        if (address - block->first + 4 > block->second || address % 4) return;
+        const char* cls = ClassNameOfVtable(*AsPointer<uint32_t*>(address));
+        if (address != block->first) {
             // Small objects like SteamP2PSession share a block with others of their kind.
             if (!IsNetworkClass(cls)) return;
-            if (seen.insert(a).second) ++g_classes[cls];
-            a = it->first;
+            if (seen.insert(address).second) ++g_classes[cls];
+            address = block->first;
             cls = nullptr;
             steps = 0;
         }
-        if (seen.count(a)) return;
+        if (seen.count(address)) return;
         if (IsNetworkClass(cls)) steps = 0;
         else if (cls || steps > 2) {  // another part of the game, or too far to be sure
             if (cls) ++g_others[cls];
             return;
         }
-        seen.insert(a);
-        todo.push_back({a, steps});
+        seen.insert(address);
+        todo.push_back({address, steps});
         if (cls) ++g_classes[cls];
         else ++g_plain;
     };
-    for (auto& [a, size] : blocks)
-        if (size >= 4 && IsNetworkClass(ClassNameOfVtable(*reinterpret_cast<uint32_t*>(a)))) look(a, 0);
-    look(*reinterpret_cast<uint32_t*>(n + 4), 0);
+    for (auto& [block, size] : blocks)
+        if (size >= 4 && IsNetworkClass(ClassNameOfVtable(*AsPointer<uint32_t*>(block)))) look(block, 0);
+    look(*AsPointer<uint32_t*>(net + 4), 0);
     // The pool that the connections are made in: new ones may appear in it at any time.
     g_pool_blocks = 0;
-    const uintptr_t shared = *reinterpret_cast<uint32_t*>(Rva(addr::kNetSharedPtr));
-    if (const uintptr_t pool = shared ? *reinterpret_cast<uint32_t*>(shared + addr::kNetSessionPool) : 0) {
+    const uintptr_t shared = *AsPointer<uint32_t*>(Rva(addr::kNetSharedPtr));
+    if (const uintptr_t pool = shared ? *AsPointer<uint32_t*>(shared + addr::kNetSessionPool) : 0) {
         if (!blocks.count(pool)) kept.push_back({pool, {{pool, addr::kPoolSize}}});
         look(pool, 0);
-        for (uintptr_t a = *reinterpret_cast<uint32_t*>(pool + addr::kPoolBlocks); a && g_pool_blocks < 64;
-             a = *reinterpret_cast<uint32_t*>(a)) {
+        for (uintptr_t block = *AsPointer<uint32_t*>(pool + addr::kPoolBlocks); block && g_pool_blocks < 64;
+             block = *AsPointer<uint32_t*>(block)) {
             ++g_pool_blocks;
-            if (!blocks.count(a)) Log("round: a block of the connection pool isn't known: %#x", unsigned(a));
-            look(a, 0);
+            if (!blocks.count(block)) Log("round: a block of the connection pool isn't known: %#x", unsigned(block));
+            look(block, 0);
         }
     }
     while (!todo.empty() && kept.size() < 4096) {
-        auto [a, steps] = todo.back();
+        auto [block, steps] = todo.back();
         todo.pop_back();
-        uint32_t size = blocks[a];
-        kept.push_back({a, {{a, size}}});
+        uint32_t size = blocks[block];
+        kept.push_back({block, {{block, size}}});
         g_bytes += size;
-        for (uint32_t i = 0; i < std::min(size, 0x10000u) / 4; ++i) look(reinterpret_cast<uint32_t*>(a)[i], steps + 1);
+        for (uint32_t i = 0; i < std::min(size, 0x10000u) / 4; ++i) look(AsPointer<uint32_t*>(block)[i], steps + 1);
     }
     // The buffer that a round is streamed to spectators from, if the game has already made it: too
     // big for the list above.
-    if (const uintptr_t stream = *reinterpret_cast<uint32_t*>(Rva(addr::kNetPlayManagerPtr)))
-        if (const uintptr_t buffer = *reinterpret_cast<uint32_t*>(stream + addr::kStreamBuffer); buffer && !seen.count(buffer))
+    if (const uintptr_t stream = *AsPointer<uint32_t*>(Rva(addr::kNetPlayManagerPtr)))
+        if (const uintptr_t buffer = *AsPointer<uint32_t*>(stream + addr::kStreamBuffer); buffer && !seen.count(buffer))
             kept.push_back({buffer, {{buffer, addr::kStreamBufferHeader + addr::kStreamInputSize *
-                                                  *reinterpret_cast<uint32_t*>(stream + addr::kStreamBufferRoom)}}});
+                                                  *AsPointer<uint32_t*>(stream + addr::kStreamBufferRoom)}}});
     // The session object itself, except for what a tick changes: a few flags and the devices
     // that the fighters read.
-    KeptBlock session = {n, {{n, 0x1A}, {n + 0x1F, 1}, {n + 0x25, 3}, {n + 0x38, addr::kNetDevices - 0x38}}};
-    uintptr_t after = n + addr::kNetDevices + 4 * addr::kNetDeviceSize;
-    session.parts.push_back({after, uint32_t(n + addr::kNetObjectSize - after)});
+    KeptBlock session = {net, {{net, 0x1A}, {net + 0x1F, 1}, {net + 0x25, 3}, {net + 0x38, addr::kNetDevices - 0x38}}};
+    uintptr_t after = net + addr::kNetDevices + 4 * addr::kNetDeviceSize;
+    session.parts.push_back({after, uint32_t(net + addr::kNetObjectSize - after)});
     kept.push_back(session);
     KeepBlocksLive(kept);
 }

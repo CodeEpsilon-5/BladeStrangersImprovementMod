@@ -5,6 +5,8 @@
 #include <cstring>
 #include <vector>
 
+#include "pointer.h"
+
 namespace bsr {
 
 struct Range {
@@ -13,18 +15,19 @@ struct Range {
 };
 
 // Sorts ranges by address and merges overlaps, as CopyAround requires.
-inline void NormalizeRanges(std::vector<Range>& r) {
-    std::sort(r.begin(), r.end(), [](const Range& x, const Range& y) { return x.addr < y.addr; });
-    size_t n = 0;
-    for (auto& x : r) {
-        if (n && x.addr <= r[n - 1].addr + r[n - 1].size) {
-            uintptr_t end = std::max(r[n - 1].addr + r[n - 1].size, x.addr + x.size);
-            r[n - 1].size = uint32_t(end - r[n - 1].addr);
+inline void NormalizeRanges(std::vector<Range>& ranges) {
+    std::sort(ranges.begin(), ranges.end(),
+              [](const Range& left, const Range& right) { return left.addr < right.addr; });
+    size_t count = 0;
+    for (auto& range : ranges) {
+        if (count && range.addr <= ranges[count - 1].addr + ranges[count - 1].size) {
+            uintptr_t end = std::max(ranges[count - 1].addr + ranges[count - 1].size, range.addr + range.size);
+            ranges[count - 1].size = uint32_t(end - ranges[count - 1].addr);
         } else {
-            r[n++] = x;
+            ranges[count++] = range;
         }
     }
-    r.resize(n);
+    ranges.resize(count);
 }
 
 // Copies n bytes to dst without ever writing to the holes (sorted, not overlapping). Used
@@ -32,26 +35,28 @@ inline void NormalizeRanges(std::vector<Range>& r) {
 // back afterwards would lose the waiters.
 inline void CopyAround(uintptr_t dst, const uint8_t* src, size_t n, const std::vector<Range>& holes) {
     uintptr_t cur = dst, end = dst + n;
-    auto h = std::upper_bound(holes.begin(), holes.end(), dst,
-                              [](uintptr_t v, const Range& r) { return v < r.addr + r.size; });
-    for (; h != holes.end() && h->addr < end; ++h) {
-        if (h->addr > cur) std::memcpy(reinterpret_cast<void*>(cur), src + (cur - dst), h->addr - cur);
-        cur = std::max<uintptr_t>(cur, h->addr + h->size);
+    auto hole = std::upper_bound(holes.begin(), holes.end(), dst, [](uintptr_t address, const Range& range) {
+        return address < range.addr + range.size;
+    });
+    for (; hole != holes.end() && hole->addr < end; ++hole) {
+        if (hole->addr > cur) std::memcpy(AsPointer<void*>(cur), src + (cur - dst), hole->addr - cur);
+        cur = std::max<uintptr_t>(cur, hole->addr + hole->size);
     }
-    if (cur < end) std::memcpy(reinterpret_cast<void*>(cur), src + (cur - dst), end - cur);
+    if (cur < end) std::memcpy(AsPointer<void*>(cur), src + (cur - dst), end - cur);
 }
 
 // Adds a range to a sorted list, joining it with every range that is less than `gap` away.
-inline void AddRun(std::vector<Range>& runs, Range r, uint32_t gap) {
-    uintptr_t from = r.addr, to = r.addr + r.size;
-    auto first = std::find_if(runs.begin(), runs.end(), [&](const Range& x) { return x.addr + x.size + gap >= from; });
+inline void AddRun(std::vector<Range>& runs, Range added, uint32_t gap) {
+    uintptr_t from = added.addr, end = added.addr + added.size;
+    auto first =
+        std::find_if(runs.begin(), runs.end(), [&](const Range& run) { return run.addr + run.size + gap >= from; });
     auto last = first;
-    for (; last != runs.end() && last->addr <= to + gap; ++last) {
+    for (; last != runs.end() && last->addr <= end + gap; ++last) {
         from = std::min<uintptr_t>(from, last->addr);
-        to = std::max<uintptr_t>(to, last->addr + last->size);
+        end = std::max<uintptr_t>(end, last->addr + last->size);
     }
     first = runs.erase(first, last);
-    runs.insert(first, {from, uint32_t(to - from)});
+    runs.insert(first, {from, uint32_t(end - from)});
 }
 
 }  // namespace bsr

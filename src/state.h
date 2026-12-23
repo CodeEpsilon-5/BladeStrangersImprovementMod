@@ -25,11 +25,11 @@ void LogDiffFromSave(const char* label, uint32_t addr);
 // and forgets the ones after it.
 void SaveState(size_t keep);
 // The same, but gives up and returns false if it would have to wait for the network thread.
-bool TrySaveState(size_t keep);
-double LastNetworkWaitMs();  // of the last save or load; part of LastSaveLoadMs
-bool LoadState(size_t back);
-void SetVerbose(bool on);  // whether every save and load is logged (and checked, with checks=1)
-double LastSaveLoadMs();
+auto TrySaveState(size_t keep) -> bool;
+auto LastNetworkWaitMs() -> double;  // of the last save or load; part of LastSaveLoadMs
+auto LoadState(size_t back) -> bool;
+void SetVerbose(bool enabled);  // whether every save and load is logged (and checked, with checks=1)
+auto LastSaveLoadMs() -> double;
 // Where the last load spent its time.
 struct LoadParts {
     double sounds = 0, find = 0, write = 0, graphics = 0;
@@ -42,15 +42,15 @@ struct DirtyStats {
     double ask_ms = 0;
     size_t written = 0, changed = 0;
 };
-DirtyStats LastDirtyStats();
-LoadParts LastLoadParts();   // how long the last one took, without the checks
-double NowMs();
+auto LastDirtyStats() -> DirtyStats;
+auto LastLoadParts() -> LoadParts;   // how long the last one took, without the checks
+auto NowMs() -> double;
 // Every C++ object (by its vtable) in the saved Main heap.
-void ForEachSavedObject(const std::function<void(uintptr_t, const char* cls)>& f);
+void ForEachSavedObject(const std::function<void(uintptr_t, const char* cls)>& visit);
 // Whether saves include this address.
-bool InSavedMemory(uintptr_t addr);
+auto InSavedMemory(uintptr_t addr) -> bool;
 // Every allocated block of the Main heap up to 256 KB.
-void ForEachMainBlock(const std::function<void(uintptr_t, uint32_t size)>& f);
+void ForEachMainBlock(const std::function<void(uintptr_t, uint32_t size)>& visit);
 
 void ForgetSaves();
 
@@ -62,11 +62,11 @@ struct KeptBlock {
     uintptr_t block;
     std::vector<Range> parts;
 };
-void AllocateOutsideSaves(bool on);  // the same for the game's thread, for a moment
+void AllocateOutsideSaves(bool enabled);  // the same for the game's thread, for a moment
 void KeepBlocksLive(const std::vector<KeptBlock>& blocks);
 void LogOtherThreads();  // what they allocated and freed meanwhile
 
 // Returns whether everything that online rounds with rollback need is in place.
-bool StateInit(const wchar_t* ini);
+auto StateInit(const wchar_t* ini) -> bool;
 
 }  // namespace bsr

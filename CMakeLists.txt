@@ -41,6 +41,8 @@ FetchContent_MakeAvailable(minhook gekkonet imgui)
 # The test keys (F3 to F9), the menu's Tests tab, probes, input logging and slow self-checks.
 # Turn it off for releases. Online play, its desync check and the crash and freeze logs stay.
 option(BSR_TESTS "Build the test tools into the DLL" ON)
+# Used by tools/lint.py. It doesn't change a normal build.
+option(BSR_LINT "Stricter compiler warnings for the files in src/" OFF)
 
 add_library(bsrollback SHARED
     src/main.cpp
@@ -100,3 +102,16 @@ target_compile_options(bsrollback PRIVATE -Wall -fno-omit-frame-pointer)
 # Self-contained DLL: no libgcc/libstdc++/winpthread DLLs to ship.
 target_link_options(bsrollback PRIVATE -static -static-libgcc -static-libstdc++
     -Wl,--enable-stdcall-fixup -Wl,--no-insert-timestamp)
+
+if(BSR_LINT)
+    # Only our own files: the libraries' headers count as system headers, which give no warnings.
+    get_target_property(own_sources bsrollback SOURCES)
+    list(FILTER own_sources INCLUDE REGEX "^src/.*\\.cpp$")
+    set_source_files_properties(${own_sources} PROPERTIES COMPILE_OPTIONS
+        "-Wextra;-Wpedantic;-Wconversion;-Wshadow")
+    target_include_directories(bsrollback SYSTEM PRIVATE ${imgui_SOURCE_DIR})
+    foreach(lib minhook GekkoNet)
+        get_target_property(dirs ${lib} INTERFACE_INCLUDE_DIRECTORIES)
+        target_include_directories(bsrollback SYSTEM PRIVATE ${dirs})
+    endforeach()
+endif()

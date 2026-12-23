@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include "log.h"
+#include "pointer.h"
 #include "rtti.h"
 
 namespace bsr {
@@ -45,10 +47,10 @@ void Bump(KeyCount* table, uint32_t key) {
 // Called from the asm stubs with all registers saved.
 extern "C" void __cdecl bsr_probe_hit(uint32_t slot, uint32_t ret_addr, uint32_t ecx) {
     EnterCriticalSection(&g_lock);
-    Probe& p = g_probes[slot];
-    ++p.calls;
-    Bump(p.callers, ret_addr);
-    Bump(p.thises, ecx);
+    Probe& probe = g_probes[slot];
+    ++probe.calls;
+    Bump(probe.callers, ret_addr);
+    Bump(probe.thises, ecx);
     LeaveCriticalSection(&g_lock);
 }
 
@@ -104,14 +106,14 @@ static void (*const kStubs[kMaxProbes])() = {
 
 void ProbeInit() { InitializeCriticalSection(&g_lock); }
 
-bool ProbeAdd(const char* name, uint32_t rva) {
+auto ProbeAdd(const char* name, uint32_t rva) -> bool {
     for (int i = 0; i < kMaxProbes; ++i) {
         if (g_probes[i].name) continue;
-        void* target = reinterpret_cast<void*>(Rva(rva));
-        MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(kStubs[i]), &g_probe_tramp[i]);
-        if (s == MH_OK) s = MH_EnableHook(target);
-        if (s != MH_OK) {
-            Log("probe %s at rva %#x failed: %s", name, rva, MH_StatusToString(s));
+        void* target = AsPointer<void*>(Rva(rva));
+        MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(kStubs[i]), &g_probe_tramp[i]);
+        if (status == MH_OK) status = MH_EnableHook(target);
+        if (status != MH_OK) {
+            Log("probe %s at rva %#x failed: %s", name, rva, MH_StatusToString(status));
             return false;
         }
         g_probes[i].name = name;
@@ -127,33 +129,34 @@ static void PrintTop(const char* label, KeyCount* table, bool as_rva) {
     KeyCount sorted[kMaxKeys];
     std::memcpy(sorted, table, sizeof(sorted));
     std::sort(sorted, sorted + kMaxKeys,
-              [](const KeyCount& a, const KeyCount& b) { return a.count > b.count; });
-    char line[1024];
-    int n = snprintf(line, sizeof(line), "      %s:", label);
+              [](const KeyCount& left, const KeyCount& right) { return left.count > right.count; });
+    std::string line = std::string("      ") + label + ":";
     for (int i = 0; i < 5 && sorted[i].count; ++i) {
-        uint32_t k = sorted[i].key;
-        if (as_rva && k >= GameBase() && k < GameBase() + 0x6EC000)
-            n += snprintf(line + n, sizeof(line) - n, " rva %#x x%u", ToRva(k), sorted[i].count);
-        else if (const char* cls = ClassNameOf(k))
-            n += snprintf(line + n, sizeof(line) - n, " %#x(%s) x%u", k, cls, sorted[i].count);
+        uint32_t key = sorted[i].key;
+        char entry[256];  // longer class names are cut off
+        if (as_rva && key >= GameBase() && key < GameBase() + 0x6EC000)
+            snprintf(entry, sizeof(entry), " rva %#x x%u", ToRva(key), sorted[i].count);
+        else if (const char* cls = ClassNameOf(key))
+            snprintf(entry, sizeof(entry), " %#x(%.200s) x%u", key, cls, sorted[i].count);
         else
-            n += snprintf(line + n, sizeof(line) - n, " %#x x%u", k, sorted[i].count);
+            snprintf(entry, sizeof(entry), " %#x x%u", key, sorted[i].count);
+        line += entry;
     }
-    Log("%s", line);
+    Log("%s", line.c_str());
 }
 
 void ProbeReport() {
     EnterCriticalSection(&g_lock);
-    for (auto& p : g_probes) {
-        if (!p.name) continue;
-        Log("  %-24s %6u calls/s", p.name, p.calls);
-        if (p.calls) {
-            PrintTop("callers (return address)", p.callers, true);
-            PrintTop("this (ecx)", p.thises, true);
+    for (auto& probe : g_probes) {
+        if (!probe.name) continue;
+        Log("  %-24s %6u calls/s", probe.name, probe.calls);
+        if (probe.calls) {
+            PrintTop("callers (return address)", probe.callers, true);
+            PrintTop("this (ecx)", probe.thises, true);
         }
-        p.calls = 0;
-        std::memset(p.callers, 0, sizeof(p.callers));
-        std::memset(p.thises, 0, sizeof(p.thises));
+        probe.calls = 0;
+        std::memset(probe.callers, 0, sizeof(probe.callers));
+        std::memset(probe.thises, 0, sizeof(probe.thises));
     }
     LeaveCriticalSection(&g_lock);
 }

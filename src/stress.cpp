@@ -39,12 +39,12 @@ struct Tick {
 
 struct Times {
     std::vector<double> ms;
-    void Add(double t) { ms.push_back(t); }
+    void Add(double time) { ms.push_back(time); }
     void Report(const char* what) {
         if (ms.empty()) return;
         std::sort(ms.begin(), ms.end());
         double sum = 0;
-        for (double t : ms) sum += t;
+        for (double time : ms) sum += time;
         Log("STRESS:   %-34s %6zu times: average %.2f ms, median %.2f, 99%% under %.2f, worst %.2f", what, ms.size(),
             sum / double(ms.size()), ms[ms.size() / 2], ms[ms.size() * 99 / 100], ms.back());
         ms.clear();
@@ -80,9 +80,9 @@ void Sample() {
 
 void InitDrawing() {
     g_drawing.assign(g_fight.Size() / 4, false);
-    for (auto& f : g_fight.Fighters())
-        for (uint32_t off = 0; off < f.size; off += 4)
-            if (KnownDrawingField(off)) g_drawing[(f.sample_offset + off) / 4] = true;
+    for (auto& fighter : g_fight.Fighters())
+        for (uint32_t off = 0; off < fighter.size; off += 4)
+            if (KnownDrawingField(off)) g_drawing[(fighter.sample_offset + off) / 4] = true;
 }
 
 // Whatever changed since the previous tick ended was changed by drawing.
@@ -92,18 +92,18 @@ void MarkDrawing(const std::vector<uint8_t>& after_previous) {
         if (std::memcmp(&g_now[i * 4], &after_previous[i * 4], 4) != 0) g_drawing[i] = true;
 }
 
-void Compare(const Tick& t, uint64_t n) {
+void Compare(const Tick& expected, uint64_t n) {
     Sample();
     ++g_replayed;
     int differ = 0;
     for (size_t i = 0; i < g_drawing.size(); ++i) {
-        if (g_drawing[i] || std::memcmp(&g_now[i * 4], &t.after[i * 4], 4) == 0) continue;
+        if (g_drawing[i] || std::memcmp(&g_now[i * 4], &expected.after[i * 4], 4) == 0) continue;
         ++differ;
-        FieldDiff& d = g_diffs[i];
-        if (d.ticks++) continue;
-        d.first_tick = n;
-        std::memcpy(&d.was, &t.after[i * 4], 4);
-        std::memcpy(&d.now, &g_now[i * 4], 4);
+        FieldDiff& diff = g_diffs[i];
+        if (diff.ticks++) continue;
+        diff.first_tick = n;
+        std::memcpy(&diff.was, &expected.after[i * 4], 4);
+        std::memcpy(&diff.now, &g_now[i * 4], 4);
     }
     if (differ) ++g_wrong;
 }
@@ -111,44 +111,44 @@ void Compare(const Tick& t, uint64_t n) {
 void ReportDiffs() {
     constexpr size_t kMaxLines = 100;
     size_t lines = 0;
-    for (auto& [index, d] : g_diffs) {
+    for (auto& [index, diff] : g_diffs) {
         if (++lines > kMaxLines) break;
         Log("STRESS:     %s differed on %d ticks, first on tick %llu: was %08x, now %08x", g_fight.NameOf(index * 4).c_str(),
-            d.ticks, (unsigned long long)d.first_tick, d.was, d.now);
+            diff.ticks, (unsigned long long)diff.first_tick, diff.was, diff.now);
     }
     if (g_diffs.size() > kMaxLines) Log("STRESS:     and %zu more fields", g_diffs.size() - kMaxLines);
     g_diffs.clear();
 }
 
 void RunTick(const std::function<void()>& tick) {
-    double t = NowMs();
+    double start = NowMs();
     tick();
-    g_tick.Add(NowMs() - t);
+    g_tick.Add(NowMs() - start);
     InputsLive();
 }
 
 void SaveNow() {
     SaveState(kHistory);
     g_save.Add(LastSaveLoadMs());
-    DirtyStats d = LastDirtyStats();
-    g_save_ask.Add(d.ask_ms);
-    g_save_written += d.written;
-    g_save_changed += d.changed;
+    DirtyStats dirty = LastDirtyStats();
+    g_save_ask.Add(dirty.ask_ms);
+    g_save_written += dirty.written;
+    g_save_changed += dirty.changed;
     ++g_saves_timed;
 }
 
 void LoadNow(size_t back) {
     LoadState(back);
     g_load.Add(LastSaveLoadMs());
-    LoadParts p = LastLoadParts();
-    DirtyStats d = LastDirtyStats();
-    g_load_ask.Add(d.ask_ms);
-    g_load_written += d.written;
+    LoadParts parts = LastLoadParts();
+    DirtyStats dirty = LastDirtyStats();
+    g_load_ask.Add(dirty.ask_ms);
+    g_load_written += dirty.written;
     ++g_loads_timed;
-    g_load_sounds.Add(p.sounds);
-    g_load_find.Add(p.find);
-    g_load_write.Add(p.write);
-    g_load_graphics.Add(p.graphics);
+    g_load_sounds.Add(parts.sounds);
+    g_load_find.Add(parts.find);
+    g_load_write.Add(parts.write);
+    g_load_graphics.Add(parts.graphics);
     g_marked += GraphicsMarked();
 }
 
@@ -177,10 +177,10 @@ void EndStage(bool last = false) {
     if (kStages[g_stage].rollback)
         Log("STRESS:   %.0f graphics buffers to send again per load", double(g_marked) / std::max(g_ticks, 1));
     g_marked = 0;
-    InputCounts c = TakeInputCounts();
+    InputCounts counts = TakeInputCounts();
     if (kStages[g_stage].rollback)
         Log("STRESS:   %s: %d ticks replayed, %d came out different (%d unrecorded button reads)",
-            g_wrong ? "DIFFERENT" : "PASS", g_replayed, g_wrong, c.unrecorded);
+            g_wrong ? "DIFFERENT" : "PASS", g_replayed, g_wrong, counts.unrecorded);
     LogSounds();
     ReportDiffs();
     g_replayed = g_wrong = 0;
@@ -201,7 +201,7 @@ void EndStage(bool last = false) {
 
 }  // namespace
 
-bool StressRunning() { return g_stage >= 0; }
+auto StressRunning() -> bool { return g_stage >= 0; }
 
 void StressStart() {
     if (StressRunning()) return;
@@ -216,7 +216,7 @@ void StressStart() {
     g_round = g_fight.RoundIndex();
     g_round_changed = -1;
     SetVerbose(false);
-    MeasureDrawing([](double ms) { g_drawing_time.Add(ms); });
+    MeasureDrawing([](double milliseconds) { g_drawing_time.Add(milliseconds); });
     LogTextures();  // forget what came before
     Log("STRESS: start");
 }
@@ -230,26 +230,26 @@ void StressTick(const std::function<void()>& tick) {
     }
     double start = NowMs();
     if (g_count) MarkDrawing(g_history[(g_count - 1) % kHistory].after);
-    const uint64_t n = g_count++;
-    Tick& now = g_history[n % kHistory];
+    const uint64_t number = g_count++;
+    Tick& now = g_history[number % kHistory];
     InputsRecord(now.inputs);
     RunTick(tick);
     Sample();
     now.after = g_now;
     const size_t back = kStages[g_stage].rollback;
     const bool one_save = kStages[g_stage].one_save;
-    if (!one_save || n == 0) SaveNow();
+    if (!one_save || number == 0) SaveNow();
 
     // Saves hold the state after ticks n-7 .. n, newest last. With one save per rollback,
     // the newest is the one after tick n-7.
-    if (back && n >= (one_save ? back : kHistory)) {
+    if (back && number >= (one_save ? back : kHistory)) {
         LoadNow(one_save ? 0 : back);
-        for (uint64_t i = n - back + 1; i <= n; ++i) {
+        for (uint64_t i = number - back + 1; i <= number; ++i) {
             const Tick& old = g_history[i % kHistory];
             InputsReplay(old.inputs);
             RunTick(tick);
             Compare(old, i);
-            if (!one_save || i == n - back + 1) SaveNow();
+            if (!one_save || i == number - back + 1) SaveNow();
         }
     }
     g_total.Add(NowMs() - start);

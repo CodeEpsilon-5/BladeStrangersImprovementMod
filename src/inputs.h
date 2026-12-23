@@ -24,7 +24,7 @@ struct InputCounts {
     int overruled = 0;   // replay reads where the live value would have been different
 };
 
-bool InputsInit();
+auto InputsInit() -> bool;
 
 // Call right before a tick, and InputsLive() right after it.
 void InputsRecord(TickInputs& into);
@@ -37,6 +37,6 @@ struct PlayerButtons {
     Buttons value[2];
 };
 void InputsForce(const PlayerButtons& buttons, TickInputs& rest, bool replay);
-InputCounts TakeInputCounts();  // since the last call
+auto TakeInputCounts() -> InputCounts;  // since the last call
 
 }  // namespace bsr

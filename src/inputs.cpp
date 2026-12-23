@@ -4,6 +4,7 @@
 
 #include "addresses.h"
 #include "log.h"
+#include "pointer.h"
 #include "rtti.h"
 
 namespace bsr {
@@ -16,14 +17,14 @@ PlayerButtons g_forced;
 size_t g_next = 0;
 InputCounts g_counts;
 
-uintptr_t Device(int i) {
-    uintptr_t mgr = *reinterpret_cast<uint32_t*>(Rva(addr::kInputManagerPtr));
+auto Device(int index) -> uintptr_t {
+    uintptr_t mgr = *AsPointer<uint32_t*>(Rva(addr::kInputManagerPtr));
     if (!mgr) return 0;
-    uintptr_t dev = reinterpret_cast<uint32_t*>(mgr + addr::kInputDevicesOffset)[i];
+    uintptr_t dev = AsPointer<uint32_t*>(mgr + addr::kInputDevicesOffset)[index];
     return dev && Readable(dev, TickInputs::kDeviceBytes) ? dev : 0;
 }
 
-Buttons Filter(uintptr_t device, const Buttons& live) {
+auto Filter(uintptr_t device, const Buttons& live) -> Buttons {
     if (g_force) {
         for (int i = 0; i < 2; ++i)
             if (g_forced.device[i] == device) return g_forced.value[i];
@@ -43,23 +44,23 @@ Buttons Filter(uintptr_t device, const Buttons& live) {
 
 }  // namespace
 
-bool InputsInit() { return ButtonsInit(&Filter); }
+auto InputsInit() -> bool { return ButtonsInit(&Filter); }
 
-void InputsRecord(TickInputs& t) {
+void InputsRecord(TickInputs& inputs) {
     for (int i = 0; i < TickInputs::kDevices; ++i)
-        if (uintptr_t dev = Device(i)) std::memcpy(t.device[i], reinterpret_cast<void*>(dev), TickInputs::kDeviceBytes);
-    std::memcpy(t.mouse, reinterpret_cast<void*>(Rva(addr::kMouseState)), sizeof(t.mouse));
-    t.buttons.clear();
-    g_record = &t;
+        if (uintptr_t dev = Device(i)) std::memcpy(inputs.device[i], AsPointer<void*>(dev), TickInputs::kDeviceBytes);
+    std::memcpy(inputs.mouse, AsPointer<void*>(Rva(addr::kMouseState)), sizeof(inputs.mouse));
+    inputs.buttons.clear();
+    g_record = &inputs;
     g_replay = nullptr;
 }
 
-void InputsReplay(const TickInputs& t) {
+void InputsReplay(const TickInputs& inputs) {
     for (int i = 0; i < TickInputs::kDevices; ++i)
-        if (uintptr_t dev = Device(i)) std::memcpy(reinterpret_cast<void*>(dev), t.device[i], TickInputs::kDeviceBytes);
-    std::memcpy(reinterpret_cast<void*>(Rva(addr::kMouseState)), t.mouse, sizeof(t.mouse));
+        if (uintptr_t dev = Device(i)) std::memcpy(AsPointer<void*>(dev), inputs.device[i], TickInputs::kDeviceBytes);
+    std::memcpy(AsPointer<void*>(Rva(addr::kMouseState)), inputs.mouse, sizeof(inputs.mouse));
     g_record = nullptr;
-    g_replay = &t;
+    g_replay = &inputs;
     g_next = 0;
 }
 
@@ -75,10 +76,10 @@ void InputsForce(const PlayerButtons& buttons, TickInputs& rest, bool replay) {
     g_force = true;
 }
 
-InputCounts TakeInputCounts() {
-    InputCounts c = g_counts;
+auto TakeInputCounts() -> InputCounts {
+    InputCounts counts = g_counts;
     g_counts = {};
-    return c;
+    return counts;
 }
 
 }  // namespace bsr

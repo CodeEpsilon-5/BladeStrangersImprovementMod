@@ -12,6 +12,7 @@
 
 #include "addresses.h"
 #include "log.h"
+#include "pointer.h"
 #include "state.h"
 
 namespace bsr {
@@ -30,9 +31,9 @@ constexpr Layer kLayers[] = {{0x846, 0x858, 0x898}, {0x8A8, 0x8B8, 0x8F8}};
 constexpr uint32_t kMaxTextures = 8;
 constexpr uint16_t kNoFrame = 0xFFFF, kUnknownFrame = 0xFFFE;
 
-uint8_t& Byte(uintptr_t a) { return *reinterpret_cast<uint8_t*>(a); }
-uint16_t& Half(uintptr_t a) { return *reinterpret_cast<uint16_t*>(a); }
-uint32_t& Word(uintptr_t a) { return *reinterpret_cast<uint32_t*>(a); }
+auto Byte(uintptr_t address) -> uint8_t& { return *AsPointer<uint8_t*>(address); }
+auto Half(uintptr_t address) -> uint16_t& { return *AsPointer<uint16_t*>(address); }
+auto Word(uintptr_t address) -> uint32_t& { return *AsPointer<uint32_t*>(address); }
 
 // What was last unpacked into a texture. Loads don't change that: the pixels are in blocks too
 // big to save. But they do take the sprite's own notes back in time.
@@ -40,7 +41,7 @@ struct Content {
     uintptr_t texture, pixels;
     uintptr_t file;  // 0: cleared
     uint32_t frame, palette, palette_effect, palette_data;
-    bool operator==(const Content&) const = default;
+    auto operator==(const Content&) const -> bool = default;
 };
 std::unordered_map<uint32_t, Content> g_content;  // by OpenGL id
 uintptr_t g_sprite = 0;                           // the one being updated
@@ -60,17 +61,17 @@ struct {
 } g_counts = {};
 
 template <typename Fn>
-bool Hook(uint32_t rva, Fn detour, Fn* orig, const char* name) {
-    void* target = reinterpret_cast<void*>(Rva(rva));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(orig));
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("textures: hook on %s failed: %s", name, MH_StatusToString(s));
-    return s == MH_OK;
+auto Hook(uint32_t rva, Fn detour, Fn* orig, const char* name) -> bool {
+    void* target = AsPointer<void*>(Rva(rva));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(orig));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("textures: hook on %s failed: %s", name, MH_StatusToString(status));
+    return status == MH_OK;
 }
 
 // Drops the caller's reference. Never the last one, because the sprite has its own.
 void Release(uintptr_t texture) {
-    auto* lock = reinterpret_cast<CRITICAL_SECTION*>(Rva(addr::kRefCountLock));
+    auto* lock = AsPointer<CRITICAL_SECTION*>(Rva(addr::kRefCountLock));
     EnterCriticalSection(lock);
     --Word(texture + 4);
     LeaveCriticalSection(lock);
@@ -78,22 +79,22 @@ void Release(uintptr_t texture) {
 
 using UpdateFn = int(__fastcall*)(uintptr_t sprite, void*);
 UpdateFn g_orig_update = nullptr;
-int __fastcall UpdateHook(uintptr_t sprite, void* edx) {
+auto __fastcall UpdateHook(uintptr_t sprite, void* edx) -> int {
     // After a load the sprite may believe that a texture still holds a frame that has since been
     // replaced. Then it has to unpack that frame again.
-    for (const Layer& l : kLayers) {
-        uint32_t i = Byte(sprite + l.current);
-        if (i >= kMaxTextures) continue;
-        uint16_t& frame = Half(sprite + l.frames + i * 2);
-        uintptr_t texture = Word(sprite + l.textures + i * 4);
+    for (const Layer& layer : kLayers) {
+        uint32_t index = Byte(sprite + layer.current);
+        if (index >= kMaxTextures) continue;
+        uint16_t& frame = Half(sprite + layer.frames + index * 2);
+        uintptr_t texture = Word(sprite + layer.textures + index * 4);
         if (!texture) continue;
-        auto it = g_content.find(Word(texture + kId));
-        if (it == g_content.end() || it->second.texture != texture) continue;
-        const Content& c = it->second;
-        bool right = frame == kNoFrame ? !c.file
-                                       : c.file == Word(sprite + kFile) && c.frame == frame &&
-                                             c.palette == Half(sprite + kPalette) &&
-                                             c.palette_effect == Word(sprite + kPaletteEffect);
+        auto entry = g_content.find(Word(texture + kId));
+        if (entry == g_content.end() || entry->second.texture != texture) continue;
+        const Content& content = entry->second;
+        bool right = frame == kNoFrame ? !content.file
+                                       : content.file == Word(sprite + kFile) && content.frame == frame &&
+                                             content.palette == Half(sprite + kPalette) &&
+                                             content.palette_effect == Word(sprite + kPaletteEffect);
         if (right || frame == kUnknownFrame) continue;
         frame = kUnknownFrame;
         ++g_counts.stale;
@@ -107,114 +108,115 @@ int __fastcall UpdateHook(uintptr_t sprite, void* edx) {
 
 using UnpackFn = int(__fastcall*)(uintptr_t file, void*, uintptr_t texture, uint32_t frame, uint32_t palette);
 UnpackFn g_orig_unpack = nullptr;
-int __fastcall UnpackHook(uintptr_t file, void* edx, uintptr_t texture, uint32_t frame, uint32_t palette) {
+auto __fastcall UnpackHook(uintptr_t file, void* edx, uintptr_t texture, uint32_t frame, uint32_t palette) -> int {
     if (!texture) return g_orig_unpack(file, edx, texture, frame, palette);
-    const uint32_t id = Word(texture + kId);
-    if (!g_sprite || !id) {
-        g_content.erase(id);
+    const uint32_t texture_id = Word(texture + kId);
+    if (!g_sprite || !texture_id) {
+        g_content.erase(texture_id);
         return g_orig_unpack(file, edx, texture, frame, palette);
     }
     const Content want = {texture, Word(texture + kPixels), file, frame & 0xFFFF, Half(g_sprite + kPalette),
                           Word(g_sprite + kPaletteEffect), palette};
-    auto it = g_content.find(id);
-    if (it != g_content.end() && it->second == want) {
+    auto entry = g_content.find(texture_id);
+    if (entry != g_content.end() && entry->second == want) {
         Release(texture);
         ++g_counts.kept;
         return 1;
     }
     double start = NowMs();
-    int ok = g_orig_unpack(file, edx, texture, frame, palette);
-    if (ok & 0xFF) g_content[id] = want;
-    else g_content.erase(id);
+    int result = g_orig_unpack(file, edx, texture, frame, palette);
+    if (result & 0xFF) g_content[texture_id] = want;
+    else g_content.erase(texture_id);
     ++g_counts.unpacked;
     g_counts.unpack_ms += NowMs() - start;
-    return ok;
+    return result;
 }
 
 using ClearFn = void(__fastcall*)(uintptr_t texture, void*);
 ClearFn g_orig_clear = nullptr;
 void __fastcall ClearHook(uintptr_t texture, void* edx) {
-    const uint32_t id = Word(texture + kId);
+    const uint32_t texture_id = Word(texture + kId);
     const Content want = {texture, Word(texture + kPixels), 0, 0, 0, 0, 0};
-    if (g_sprite && id) {
-        auto it = g_content.find(id);
-        if (it != g_content.end() && it->second == want) {
+    if (g_sprite && texture_id) {
+        auto entry = g_content.find(texture_id);
+        if (entry != g_content.end() && entry->second == want) {
             ++g_counts.kept;
             return;
         }
-        g_content[id] = want;
+        g_content[texture_id] = want;
     } else {
-        g_content.erase(id);
+        g_content.erase(texture_id);
     }
     g_orig_clear(texture, edx);
 }
 
 using UploadFn = int(__fastcall*)(uintptr_t texture, void*);
 UploadFn g_orig_upload = nullptr;
-int __fastcall UploadHook(uintptr_t texture, void* edx) {
+auto __fastcall UploadHook(uintptr_t texture, void* edx) -> int {
     // Called for every texture that is drawn with, so the usual case comes first.
     if (!Byte(texture + kPending)) return g_orig_upload(texture, edx);
     double start = NowMs();
     int sent = g_orig_upload(texture, edx);
     if ((sent & 0xFF) && g_newest_save) {
-        uint32_t id = Word(texture + kId);
-        auto same = std::find_if(g_recent.begin(), g_recent.end(), [&](const Recent& r) {
-            return r.texture == texture && r.id == id && r.after_save == g_newest_save;
+        uint32_t texture_id = Word(texture + kId);
+        auto same = std::find_if(g_recent.begin(), g_recent.end(), [&](const Recent& recent) {
+            return recent.texture == texture && recent.id == texture_id && recent.after_save == g_newest_save;
         });
-        if (same == g_recent.end()) g_recent.push_back({texture, id, g_newest_save, false, false});
+        if (same == g_recent.end()) g_recent.push_back({texture, texture_id, g_newest_save, false, false});
     }
     ++g_counts.sent;
     g_counts.send_ms += NowMs() - start;
     return sent;
 }
 
-bool IsTexture(const Recent& r) {
-    return InSavedMemory(r.texture) && InSavedMemory(r.texture + kTextureSize - 1) && Word(r.texture + kId) == r.id &&
-           Word(r.texture + kPixels);
+auto IsTexture(const Recent& recent) -> bool {
+    return InSavedMemory(recent.texture) && InSavedMemory(recent.texture + kTextureSize - 1) &&
+           Word(recent.texture + kId) == recent.id && Word(recent.texture + kPixels);
 }
 
 }  // namespace
 
-bool TexturesInit() {
+auto TexturesInit() -> bool {
     return Hook(addr::kUploadTexture, &UploadHook, &g_orig_upload, "sending textures") &&
            Hook(addr::kClearTexture, &ClearHook, &g_orig_clear, "clearing textures") &&
            Hook(addr::kUnpackSprite, &UnpackHook, &g_orig_unpack, "unpacking sprites") &&
            Hook(addr::kUpdateSprite, &UpdateHook, &g_orig_update, "updating sprites");
 }
 
-void TextureCreated(uint32_t id) { g_content.erase(id); }
+void TextureCreated(uint32_t texture_id) { g_content.erase(texture_id); }
 
 void TexturesAfterSave(uint32_t number) {
     g_newest_save = number;
     // Far more saves than are ever kept.
-    std::erase_if(g_recent, [&](const Recent& r) { return r.after_save + 64 < number; });
+    std::erase_if(g_recent, [&](const Recent& recent) { return recent.after_save + 64 < number; });
 }
 
 void TexturesBeforeLoad(uint32_t target) {
-    for (Recent& r : g_recent) {
-        r.known = IsTexture(r);
-        r.pending = r.known && Byte(r.texture + kPending);
+    for (Recent& recent : g_recent) {
+        recent.known = IsTexture(recent);
+        recent.pending = recent.known && Byte(recent.texture + kPending);
     }
     g_newest_save = target;
 }
 
 void TexturesAfterLoad(bool (*changed)(uintptr_t addr, uint32_t size)) {
     std::vector<uintptr_t> seen;
-    std::erase_if(g_recent, [&](Recent& r) {
-        if (r.after_save < g_newest_save) return false;
-        if (std::find(seen.begin(), seen.end(), r.texture) != seen.end()) return true;
-        if (IsTexture(r)) {
+    std::erase_if(g_recent, [&](Recent& recent) {
+        if (recent.after_save < g_newest_save) return false;
+        if (std::find(seen.begin(), seen.end(), recent.texture) != seen.end()) return true;
+        if (IsTexture(recent)) {
             // The GPU has the pixels from before the load, unless newer ones were waiting. Big
             // textures aren't saved: their pixels are still the ones from before the load.
-            bool send = !r.known || r.pending || changed(Word(r.texture + kPixels), Word(r.texture + kBytes));
-            uint8_t& pending = Byte(r.texture + kPending);
+            bool send = !recent.known || recent.pending ||
+                        changed(Word(recent.texture + kPixels), Word(recent.texture + kBytes));
+            uint8_t& pending = Byte(recent.texture + kPending);
             if (pending && !send) ++g_counts.cleared;
             if (!pending && send) ++g_counts.marked;
             pending = send;
-            seen.push_back(r.texture);
+            seen.push_back(recent.texture);
         }
         // What the GPU has may still be newer than this save and any older one.
-        r.after_save = g_newest_save;
+        recent.after_save = g_newest_save;
         return false;
     });
 }

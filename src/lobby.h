@@ -25,6 +25,6 @@ struct Lobby {
 // Call once per drawn frame, on the game thread. Does real work twice a second.
 void LobbyUpdate();
 // As of the last LobbyUpdate. Same thread only.
-const Lobby& CurrentLobby();
+auto CurrentLobby() -> const Lobby&;
 
 }  // namespace bsr

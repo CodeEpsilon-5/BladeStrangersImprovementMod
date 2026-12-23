@@ -23,6 +23,7 @@
 #include "match_wins.h"
 #include "online.h"
 #include "online_round.h"
+#include "pointer.h"
 #include "rematch.h"
 #include "settings.h"
 #include "version.h"
@@ -46,41 +47,41 @@ HWND g_window = nullptr;
 WNDPROC g_game_proc = nullptr;
 bool g_unicode = false;
 
-void Queue(UINT msg, WPARAM w, LPARAM l) {
+void Queue(UINT msg, WPARAM wparam, LPARAM lparam) {
     std::lock_guard hold(g_message_lock);
-    if (g_messages.size() < 1000) g_messages.push_back({msg, w, l});
+    if (g_messages.size() < 1000) g_messages.push_back({msg, wparam, lparam});
 }
 
-LRESULT ToGame(HWND window, UINT msg, WPARAM w, LPARAM l) {
-    return g_unicode ? CallWindowProcW(g_game_proc, window, msg, w, l) : CallWindowProcA(g_game_proc, window, msg, w, l);
+auto ToGame(HWND window, UINT msg, WPARAM wparam, LPARAM lparam) -> LRESULT {
+    return g_unicode ? CallWindowProcW(g_game_proc, window, msg, wparam, lparam) : CallWindowProcA(g_game_proc, window, msg, wparam, lparam);
 }
 
-LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
+auto CALLBACK WindowProc(HWND window, UINT msg, WPARAM wparam, LPARAM lparam) -> LRESULT {
     bool open = g_open;
     switch (msg) {
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN: {
-            bool repeat = l & (1 << 30);
+            bool repeat = lparam & (1 << 30);
             if (g_picking_key && !repeat) {
-                Queue(msg, w, l);
+                Queue(msg, wparam, lparam);
                 return 0;
             }
-            if (int(w) == g_settings.menu_key) {
-                if (!repeat) Queue(msg, w, l);
+            if (int(wparam) == g_settings.menu_key) {
+                if (!repeat) Queue(msg, wparam, lparam);
                 return 0;
             }
             if (!open) break;
-            Queue(msg, w, l);
+            Queue(msg, wparam, lparam);
             if (msg == WM_SYSKEYDOWN) break;  // Alt+F4 and Alt+Enter keep working
             return 0;
         }
         case WM_KEYUP:
         case WM_SYSKEYUP:
             // The game gets these too, or a key held while the menu opened would stay down.
-            Queue(msg, w, l);
+            Queue(msg, wparam, lparam);
             break;
         case WM_KILLFOCUS:
-            Queue(msg, w, l);
+            Queue(msg, wparam, lparam);
             break;
         case WM_CHAR:
             if (open) return 0;
@@ -88,7 +89,7 @@ LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
         case WM_MOUSEMOVE:
         case WM_LBUTTONUP:
         case WM_RBUTTONUP:
-            if (open) Queue(msg, w, l);
+            if (open) Queue(msg, wparam, lparam);
             break;
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK:
@@ -96,14 +97,14 @@ LRESULT CALLBACK WindowProc(HWND window, UINT msg, WPARAM w, LPARAM l) {
         case WM_RBUTTONDBLCLK:
         case WM_MOUSEWHEEL:
             if (!open) break;
-            Queue(msg, w, l);
+            Queue(msg, wparam, lparam);
             return 0;
         case WM_SETCURSOR:
-            if (!open || LOWORD(l) != HTCLIENT) break;
+            if (!open || LOWORD(lparam) != HTCLIENT) break;
             SetCursor(nullptr);  // the menu draws its own
             return TRUE;
     }
-    return ToGame(window, msg, w, l);
+    return ToGame(window, msg, wparam, lparam);
 }
 
 void WatchWindow(HWND window) {
@@ -111,14 +112,14 @@ void WatchWindow(HWND window) {
     g_window = window;
     g_unicode = IsWindowUnicode(window);
     // The procedure may be called before SetWindowLong returns, so it is stored first.
-    g_game_proc = reinterpret_cast<WNDPROC>(g_unicode ? GetWindowLongPtrW(window, GWLP_WNDPROC)
-                                                      : GetWindowLongPtrA(window, GWLP_WNDPROC));
+    g_game_proc = AsPointer<WNDPROC>(g_unicode ? GetWindowLongPtrW(window, GWLP_WNDPROC)
+                                             : GetWindowLongPtrA(window, GWLP_WNDPROC));
     auto ours = reinterpret_cast<LONG_PTR>(&WindowProc);
     g_unicode ? SetWindowLongPtrW(window, GWLP_WNDPROC, ours) : SetWindowLongPtrA(window, GWLP_WNDPROC, ours);
 }
 
-ImGuiKey KeyFor(int vk) {
-    switch (vk) {
+auto KeyFor(int key_code) -> ImGuiKey {
+    switch (key_code) {
         case VK_TAB: return ImGuiKey_Tab;
         case VK_LEFT: return ImGuiKey_LeftArrow;
         case VK_RIGHT: return ImGuiKey_RightArrow;
@@ -133,13 +134,13 @@ ImGuiKey KeyFor(int vk) {
     }
 }
 
-std::string KeyName(int vk) {
-    UINT scan = MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
-    bool extended = (vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE;
+auto KeyName(int key_code) -> std::string {
+    UINT scan = MapVirtualKeyW(key_code, MAPVK_VK_TO_VSC);
+    bool extended = (key_code >= VK_PRIOR && key_code <= VK_DOWN) || key_code == VK_INSERT || key_code == VK_DELETE;
     char name[64];
-    if (vk >= VK_F1 && vk <= VK_F24) snprintf(name, sizeof(name), "F%d", vk - VK_F1 + 1);
+    if (key_code >= VK_F1 && key_code <= VK_F24) snprintf(name, sizeof(name), "F%d", key_code - VK_F1 + 1);
     else if (!GetKeyNameTextA((scan << 16) | (extended << 24), name, sizeof(name)))
-        snprintf(name, sizeof(name), "key %#x", vk);
+        snprintf(name, sizeof(name), "key %#x", key_code);
     return name;
 }
 
@@ -149,37 +150,37 @@ void HandleMessages() {
         std::lock_guard hold(g_message_lock);
         messages.swap(g_messages);
     }
-    ImGuiIO& io = ImGui::GetIO();
-    for (const Message& m : messages) {
-        switch (m.msg) {
+    ImGuiIO& imgui_io = ImGui::GetIO();
+    for (const Message& message : messages) {
+        switch (message.msg) {
             case WM_KEYDOWN:
             case WM_SYSKEYDOWN: {
-                int vk = int(m.w);
+                int key_code = int(message.w);
                 if (g_picking_key) {
-                    if (UsableMenuKey(vk)) {
-                        g_settings.menu_key = vk;
-                        SettingsSave();
-                    } else if (vk != VK_ESCAPE) {
-                        Notify("%s can't be the menu key.", KeyName(vk).c_str());
+                    if (UsableMenuKey(key_code)) {
+                              g_settings.menu_key = key_code;
+                              SettingsSave();
+                    } else if (key_code != VK_ESCAPE) {
+                              Notify("%s can't be the menu key.", KeyName(key_code).c_str());
                     }
                     g_picking_key = false;
-                } else if (vk == g_settings.menu_key || (vk == VK_ESCAPE && g_open)) {
+                } else if (key_code == g_settings.menu_key || (key_code == VK_ESCAPE && g_open)) {
                     g_open = !g_open;
-                } else if (ImGuiKey key = KeyFor(vk)) {
-                    io.AddKeyEvent(key, true);
+                } else if (ImGuiKey key = KeyFor(key_code)) {
+                    imgui_io.AddKeyEvent(key, true);
                 }
                 break;
             }
             case WM_KEYUP:
             case WM_SYSKEYUP:
-                if (ImGuiKey key = KeyFor(int(m.w))) io.AddKeyEvent(key, false);
+                if (ImGuiKey key = KeyFor(int(message.w))) imgui_io.AddKeyEvent(key, false);
                 break;
             case WM_KILLFOCUS:
                 g_picking_key = false;
-                io.AddFocusEvent(false);
+                imgui_io.AddFocusEvent(false);
                 break;
             case WM_MOUSEMOVE:
-                io.AddMousePosEvent(float(GET_X_LPARAM(m.l)), float(GET_Y_LPARAM(m.l)));
+                imgui_io.AddMousePosEvent(float(GET_X_LPARAM(message.l)), float(GET_Y_LPARAM(message.l)));
                 break;
             case WM_LBUTTONDOWN:
             case WM_LBUTTONDBLCLK:
@@ -187,14 +188,14 @@ void HandleMessages() {
             case WM_RBUTTONDBLCLK:
             case WM_LBUTTONUP:
             case WM_RBUTTONUP: {
-                bool right = m.msg >= WM_RBUTTONDOWN;
-                bool down = m.msg != WM_LBUTTONUP && m.msg != WM_RBUTTONUP;
-                io.AddMousePosEvent(float(GET_X_LPARAM(m.l)), float(GET_Y_LPARAM(m.l)));
-                io.AddMouseButtonEvent(right ? 1 : 0, down);
+                bool right = message.msg >= WM_RBUTTONDOWN;
+                bool down = message.msg != WM_LBUTTONUP && message.msg != WM_RBUTTONUP;
+                imgui_io.AddMousePosEvent(float(GET_X_LPARAM(message.l)), float(GET_Y_LPARAM(message.l)));
+                imgui_io.AddMouseButtonEvent(right ? 1 : 0, down);
                 break;
             }
             case WM_MOUSEWHEEL:
-                io.AddMouseWheelEvent(0, float(GET_WHEEL_DELTA_WPARAM(m.w)) / WHEEL_DELTA);
+                imgui_io.AddMouseWheelEvent(0, float(GET_WHEEL_DELTA_WPARAM(message.w)) / WHEEL_DELTA);
                 break;
         }
     }
@@ -219,7 +220,7 @@ void DrawNotes() {
     ImGui::SetNextWindowBgAlpha(0.8f);
     ImGui::Begin("##notes", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
-    for (const Note& n : g_notes) ImGui::TextUnformatted(n.text.c_str());
+    for (const Note& note : g_notes) ImGui::TextUnformatted(note.text.c_str());
     ImGui::End();
 }
 
@@ -229,21 +230,21 @@ constexpr char kNoRollback[] = "Rollback couldn't start on this PC, so online ma
 void NoticeModUsers() {
     static uint64_t lobby = 0;
     static std::set<uint64_t> known;
-    const Lobby& l = CurrentLobby();
-    if (l.id != lobby) {
+    const Lobby& current = CurrentLobby();
+    if (current.id != lobby) {
         known.clear();
-        if (l.id && CurrentRollbackStart() == RollbackStart::kFailed) Notify("%s", kNoRollback);
+        if (current.id && CurrentRollbackStart() == RollbackStart::kFailed) Notify("%s", kNoRollback);
     }
-    lobby = l.id;
-    for (const LobbyPlayer& p : l.players) {
-        if (p.self || !p.protocol || !known.insert(p.id).second) continue;
-        if (p.protocol == kProtocol && !p.rollback) {
-            Notify("%s has the Improvement Mod, but rollback couldn't start on their PC.", p.name.c_str());
+    lobby = current.id;
+    for (const LobbyPlayer& player : current.players) {
+        if (player.self || !player.protocol || !known.insert(player.id).second) continue;
+        if (player.protocol == kProtocol && !player.rollback) {
+            Notify("%s has the Improvement Mod, but rollback couldn't start on their PC.", player.name.c_str());
             continue;
         }
         if (!g_settings.notifications) continue;
-        Notify(p.protocol == kProtocol ? "%s has the Improvement Mod." : "%s has a different version of the Improvement Mod.",
-               p.name.c_str());
+        Notify(player.protocol == kProtocol ? "%s has the Improvement Mod." : "%s has a different version of the Improvement Mod.",
+               player.name.c_str());
     }
 }
 
@@ -256,16 +257,16 @@ void SaveWhenDone() {
     if (ImGui::IsItemDeactivatedAfterEdit()) SettingsSave();
 }
 
-void Slider(const char* label, std::atomic<int>& value, int lo, int hi, const char* format) {
-    int v = value;
-    if (ImGui::SliderInt(label, &v, lo, hi, format, ImGuiSliderFlags_AlwaysClamp)) value = v;
+void Slider(const char* label, std::atomic<int>& value, int lowest, int highest, const char* format) {
+    int edited = value;
+    if (ImGui::SliderInt(label, &edited, lowest, highest, format, ImGuiSliderFlags_AlwaysClamp)) value = edited;
     SaveWhenDone();
 }
 
 void Checkbox(const char* label, std::atomic<bool>& value) {
-    bool v = value;
-    if (!ImGui::Checkbox(label, &v)) return;
-    value = v;
+    bool edited = value;
+    if (!ImGui::Checkbox(label, &edited)) return;
+    value = edited;
     SettingsSave();
 }
 
@@ -290,8 +291,8 @@ void NetplayTab() {
 }
 
 void LobbyTab() {
-    const Lobby& l = CurrentLobby();
-    if (!l.id) {
+    const Lobby& lobby = CurrentLobby();
+    if (!lobby.id) {
         ImGui::TextWrapped("You aren't in a lobby. Once you join or create one, this shows who has the mod.");
         return;
     }
@@ -299,19 +300,19 @@ void LobbyTab() {
     ImGui::TableSetupColumn("Player");
     ImGui::TableSetupColumn("Improvement Mod");
     ImGui::TableHeadersRow();
-    for (const LobbyPlayer& p : l.players) {
+    for (const LobbyPlayer& player : lobby.players) {
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        ImGui::TextUnformatted(p.name.c_str());
-        if (p.self) {
+        ImGui::TextUnformatted(player.name.c_str());
+        if (player.self) {
             ImGui::SameLine();
             ImGui::TextDisabled("(you)");
         }
         ImGui::TableNextColumn();
-        if (!p.protocol) ImGui::TextDisabled("No");
-        else if (p.protocol == kProtocol && !p.rollback) ImGui::TextColored(kWarn, "Yes, %s, without rollback", p.version.c_str());
-        else if (p.protocol == kProtocol) ImGui::TextColored(kGood, "Yes, %s", p.version.c_str());
-        else ImGui::TextColored(kWarn, "Different version, %s", p.version.c_str());
+        if (!player.protocol) ImGui::TextDisabled("No");
+        else if (player.protocol == kProtocol && !player.rollback) ImGui::TextColored(kWarn, "Yes, %s, without rollback", player.version.c_str());
+        else if (player.protocol == kProtocol) ImGui::TextColored(kGood, "Yes, %s", player.version.c_str());
+        else ImGui::TextColored(kWarn, "Different version, %s", player.version.c_str());
     }
     ImGui::EndTable();
 }
@@ -339,9 +340,9 @@ void TestsTab() {
 
 void DrawMenu() {
     const ImGuiViewport* view = ImGui::GetMainViewport();
-    float em = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos({view->WorkPos.x + 2 * em, view->WorkPos.y + 2 * em}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize({std::min(34 * em, view->WorkSize.x), std::min(23 * em, view->WorkSize.y)});
+    float font_size = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos({view->WorkPos.x + 2 * font_size, view->WorkPos.y + 2 * font_size}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize({std::min(34 * font_size, view->WorkSize.x), std::min(23 * font_size, view->WorkSize.y)});
     bool stay = true;
     char title[64];
     snprintf(title, sizeof(title), "Blade Strangers Improvement Mod %s###menu", kModVersion);
@@ -356,7 +357,7 @@ void DrawMenu() {
         for (auto& [name, draw] : kTabs) {
             if (!ImGui::BeginTabItem(name)) continue;
             ImGui::Spacing();
-            ImGui::PushItemWidth(-12 * em);
+            ImGui::PushItemWidth(-12 * font_size);
             draw();
             ImGui::PopItemWidth();
             ImGui::EndTabItem();
@@ -374,8 +375,8 @@ void AddFonts() {
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;
     fonts->AddFontDefaultVector();
     wchar_t dir[MAX_PATH];
-    UINT n = GetWindowsDirectoryW(dir, MAX_PATH);
-    if (!n || n > MAX_PATH - 32) return;
+    UINT length = GetWindowsDirectoryW(dir, MAX_PATH);
+    if (!length || length > MAX_PATH - 32) return;
     for (const char* file : {"meiryo.ttc", "msgothic.ttc", "msyh.ttc", "simsun.ttc", "malgun.ttf", "gulim.ttc",
                              "segoeui.ttf", "arial.ttf"}) {
         char path[MAX_PATH * 3];
@@ -434,7 +435,7 @@ public:
         if (draw_buffer_ != GL_BACK) glDrawBuffer(draw_buffer_);
         if (framebuffer_) g_bind_framebuffer(kDrawFramebuffer, framebuffer_);
     }
-    int Framebuffer() const { return framebuffer_; }
+    auto Framebuffer() const -> int { return framebuffer_; }
 
 private:
     static constexpr GLenum kSkips[] = {GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS};
@@ -447,16 +448,16 @@ private:
 void NewImGui() {
     ImGui::SetCurrentContext(nullptr);
     ImGui::SetCurrentContext(ImGui::CreateContext());
-    ImGuiIO& io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.LogFilename = nullptr;
-    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+    ImGuiIO& imgui_io = ImGui::GetIO();
+    imgui_io.IniFilename = nullptr;
+    imgui_io.LogFilename = nullptr;
+    imgui_io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
     AddFonts();
 }
 
 // If the game replaces its OpenGL context, the menu starts over in the new one. The old menu is
 // abandoned, not shut down: its object names may now belong to objects of the game.
-bool Prepare(HWND window, HGLRC game) {
+auto Prepare(HWND window, HGLRC game) -> bool {
     static HGLRC current = nullptr;
     static std::map<HGLRC, ImGuiContext*> menus;
     if (g_failed || !window) return false;
@@ -484,11 +485,11 @@ bool Prepare(HWND window, HGLRC game) {
             GLint profile = 0;
             glGetIntegerv(kProfileMask, &profile);
             g_old_style_gl = !(profile & 1);
-            RECT r = {};
-            GetClientRect(window, &r);
+            RECT client_area = {};
+            GetClientRect(window, &client_area);
             Log("menu: ready, OpenGL %s, %s profile, window %ldx%ld",
-                reinterpret_cast<const char*>(glGetString(GL_VERSION)), g_old_style_gl ? "old-style" : "core", r.right,
-                r.bottom);
+                reinterpret_cast<const char*>(glGetString(GL_VERSION)), g_old_style_gl ? "old-style" : "core",
+                client_area.right, client_area.bottom);
         }
         current = game;
     }
@@ -497,22 +498,22 @@ bool Prepare(HWND window, HGLRC game) {
 }
 
 // From the frame about to be shown, whatever the game reads from or into.
-void ReadPixel(int x, int y, uint8_t (&rgba)[4]) {
+void ReadPixel(int pixel_x, int pixel_y, uint8_t (&rgba)[4]) {
     constexpr GLenum kRead = 0x8CA8, kReadBinding = 0x8CAA, kPack = 0x88EB, kPackBinding = 0x88ED;
     GLint read = 0, pack = 0;
     if (g_bind_framebuffer) glGetIntegerv(kReadBinding, &read);
     if (g_bind_buffer) glGetIntegerv(kPackBinding, &pack);
     if (read) g_bind_framebuffer(kRead, 0);
     if (pack) g_bind_buffer(kPack, 0);
-    glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    glReadPixels(pixel_x, pixel_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
     if (pack) g_bind_buffer(kPack, pack);
     if (read) g_bind_framebuffer(kRead, read);
 }
 
 // Once each time the menu opens: did drawing it change the picture?
-void LogFirstDraw(const uint8_t (&before)[4], const GameGlState& state, const ImVec2& at, float height) {
+void LogFirstDraw(const uint8_t (&before)[4], const GameGlState& state, const ImVec2& position, float height) {
     uint8_t after[4] = {};
-    ReadPixel(int(at.x), int(height - 1 - at.y), after);
+    ReadPixel(int(position.x), int(height - 1 - position.y), after);
     GLint view[4] = {};
     glGetIntegerv(GL_VIEWPORT, view);
     Log("menu: opened, pixel %02x%02x%02x -> %02x%02x%02x, game viewport %dx%d, game framebuffer %d, GL error %#x",
@@ -568,33 +569,33 @@ void MenuFilterKeyboard(BYTE keys[256]) {
     }
 }
 
-void MenuDraw(HDC dc) {
+void MenuDraw(HDC device_context) {
     HGLRC game = wglGetCurrentContext();
-    if (!game || !Prepare(WindowFromDC(dc), game)) return;
+    if (!game || !Prepare(WindowFromDC(device_context), game)) return;
     LobbyUpdate();
     NoticeModUsers();
     HandleMessages();
     if (!g_open) g_picking_key = false;
 
     static double last = 0;
-    LARGE_INTEGER t, f;
-    QueryPerformanceCounter(&t);
-    QueryPerformanceFrequency(&f);
-    double now = double(t.QuadPart) / double(f.QuadPart);
-    ImGuiIO& io = ImGui::GetIO();
-    io.DeltaTime = last ? std::clamp(float(now - last), 0.0001f, 0.25f) : 1 / 60.0f;
+    LARGE_INTEGER counter, frequency;
+    QueryPerformanceCounter(&counter);
+    QueryPerformanceFrequency(&frequency);
+    double now = double(counter.QuadPart) / double(frequency.QuadPart);
+    ImGuiIO& imgui_io = ImGui::GetIO();
+    imgui_io.DeltaTime = last ? std::clamp(float(now - last), 0.0001f, 0.25f) : 1 / 60.0f;
     last = now;
     const bool wins = MatchWinsUpdate();
     const auto round = CurrentRoundStatus();
     if (!g_open && g_notes.empty() && !RematchVisible() && !wins && !round) {
-        io.ClearInputKeys();
+        imgui_io.ClearInputKeys();
         return;  // nothing to show: leave the game's frame alone
     }
-    RECT r;
-    if (!GetClientRect(g_window, &r) || r.right <= 0 || r.bottom <= 0) return;
-    io.DisplaySize = {float(r.right), float(r.bottom)};
-    io.MouseDrawCursor = g_open;
-    SetScale(float(r.bottom));
+    RECT client_area;
+    if (!GetClientRect(g_window, &client_area) || client_area.right <= 0 || client_area.bottom <= 0) return;
+    imgui_io.DisplaySize = {float(client_area.right), float(client_area.bottom)};
+    imgui_io.MouseDrawCursor = g_open;
+    SetScale(float(client_area.bottom));
     static bool was_open = false;
     const bool opened = g_open && !was_open;
     was_open = g_open;
@@ -604,16 +605,16 @@ void MenuDraw(HDC dc) {
     ImGui::NewFrame();
     if (g_open) DrawMenu();
     if (wins) MatchWinsDraw();
-    if (round) DrawConnection(ImGui::GetBackgroundDrawList(), io.DisplaySize, round->ping_ms, round->rollback);
+    if (round) DrawConnection(ImGui::GetBackgroundDrawList(), imgui_io.DisplaySize, round->ping_ms, round->rollback);
     RematchDraw();
     DrawNotes();
     ImGui::Render();
     // A spot in the menu's title bar, right of the text's start.
     const ImVec2 spot = {3 * ImGui::GetFontSize(), 2.2f * ImGui::GetFontSize()};
     uint8_t before[4] = {};
-    if (opened) ReadPixel(int(spot.x), int(io.DisplaySize.y - 1 - spot.y), before);
+    if (opened) ReadPixel(int(spot.x), int(imgui_io.DisplaySize.y - 1 - spot.y), before);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    if (opened) LogFirstDraw(before, state, spot, io.DisplaySize.y);
+    if (opened) LogFirstDraw(before, state, spot, imgui_io.DisplaySize.y);
     // The game checks for OpenGL errors of its own.
     for (int i = 0; i < 10 && glGetError(); ++i) {}
 }

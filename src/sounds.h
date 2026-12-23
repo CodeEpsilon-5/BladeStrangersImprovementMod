@@ -7,7 +7,7 @@ namespace bsr {
 // hears. So the sounds that started after the save are set aside, still playing, and their
 // channels become free, as they were at the save. When the replay plays the same sound again
 // it gets the running one back. What the replay never asks for is ended.
-bool SoundsInit(uint32_t& (*tick_counter)());
+auto SoundsInit(uint32_t& (*tick_counter)()) -> bool;
 
 // Both with the sound lock held.
 void SoundsAfterSave(uint32_t number);

@@ -1,0 +1,16 @@
+# Lint rules for tools/lint.py, and for editors that use clangd.
+# Don't turn a check off here or in the code (NOLINT, pragmas) without the owner's permission.
+Checks: >-
+  -*,
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  bugprone-*,
+  cert-*,
+  modernize-*,
+  performance-*,
+  readability-*
+WarningsAsErrors: '*'
+# Our own headers, not the libraries.
+HeaderFilterRegex: '.*'
+ExcludeHeaderFilterRegex: '_deps/|third_party/'
+FormatStyle: none

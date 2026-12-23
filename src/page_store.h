@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "copy_around.h"
+#include "pointer.h"
 
 namespace bsr {
 
@@ -28,12 +29,13 @@ public:
         PageStore fresh;
         fresh.chunks_ = std::move(chunks_);
         fresh.spare_ = std::move(spare_);
-        for (Undo& u : undo_) fresh.spare_.push_back(std::move(u));
+        fresh.fine_ = std::move(fine_);
+        for (Undo& undo : undo_) fresh.spare_.push_back(std::move(undo));
         *this = std::move(fresh);
     }
 
     // Regions are page aligned and don't overlap. Returns the region's index.
-    size_t AddRegion(uintptr_t base, uint32_t pages) {
+    auto AddRegion(uintptr_t base, uint32_t pages) -> size_t {
         regions_.push_back({base, pages, std::vector<uint32_t>(pages, kNone)});
         return regions_.size() - 1;
     }
@@ -41,44 +43,47 @@ public:
     // Starts tracking a page, taking its current contents as what every save holds for it.
     // For pages that meant nothing to the game before now.
     void Track(size_t region, uint32_t page) {
-        Region& r = regions_[region];
-        if (page >= r.pages || r.slot[page] != kNone) return;
+        Region& tracked_region = regions_[region];
+        if (page >= tracked_region.pages || tracked_region.slot[page] != kNone) return;
         uint32_t slot = uint32_t(pages_.size());
         if (slot / kChunkPages == chunks_.size())
             chunks_.push_back(std::make_unique_for_overwrite<uint8_t[]>(size_t(kChunkPages) * kPageSize));
-        r.slot[page] = slot;
-        pages_.push_back({r.base + uintptr_t(page) * kPageSize, 0, 0});
-        std::memcpy(Mirror(slot), reinterpret_cast<void*>(pages_[slot].addr), kPageSize);
+        tracked_region.slot[page] = slot;
+        pages_.push_back({tracked_region.base + uintptr_t(page) * kPageSize, 0, 0});
+        std::memcpy(Mirror(slot), AsPointer<void*>(pages_[slot].addr), kPageSize);
     }
-    bool Tracked(size_t region, uint32_t page) const {
+    auto Tracked(size_t region, uint32_t page) const -> bool {
         return page < regions_[region].pages && regions_[region].slot[page] != kNone;
     }
 
     // `dirty`: addresses of all pages that may have changed since the last Save or Load.
     // Pages that aren't tracked are ignored. Returns how many really changed.
-    size_t Save(const std::vector<uintptr_t>& dirty) {
+    auto Save(const std::vector<uintptr_t>& dirty) -> size_t {
         if (saves_++ == 0) {  // the first save has no older one to go back to
-            for (uintptr_t a : dirty)
-                if (uint32_t s = SlotOf(a); s != kNone) std::memcpy(Mirror(s), reinterpret_cast<void*>(a), kPageSize);
+            // Now, because the first load has less time. With room for memory that comes into use later.
+            if (fine_.size() < pages_.size()) fine_.resize(pages_.size() + pages_.size() / 4);
+            for (uintptr_t page_address : dirty)
+                if (uint32_t slot = SlotOf(page_address); slot != kNone)
+                    std::memcpy(Mirror(slot), AsPointer<void*>(page_address), kPageSize);
             return dirty.size();
         }
-        Undo u = TakeSpare();
-        for (uintptr_t a : dirty) {
-            uint32_t s = SlotOf(a);
-            if (s == kNone) continue;
-            auto* live = reinterpret_cast<const uint8_t*>(a);
-            uint8_t* m = Mirror(s);
-            if (std::memcmp(m, live, kPageSize) == 0) continue;
-            u.slots.push_back(s);
-            u.old.insert(u.old.end(), m, m + kPageSize);
-            std::memcpy(m, live, kPageSize);
+        Undo undo = TakeSpare();
+        for (uintptr_t page_address : dirty) {
+            uint32_t slot = SlotOf(page_address);
+            if (slot == kNone) continue;
+            auto* live = AsPointer<const uint8_t*>(page_address);
+            uint8_t* mirror = Mirror(slot);
+            if (std::memcmp(mirror, live, kPageSize) == 0) continue;
+            undo.slots.push_back(slot);
+            undo.old.insert(undo.old.end(), mirror, mirror + kPageSize);
+            std::memcpy(mirror, live, kPageSize);
         }
-        size_t n = u.slots.size();
-        undo_.push_back(std::move(u));
-        return n;
+        size_t changed = undo.slots.size();
+        undo_.push_back(std::move(undo));
+        return changed;
     }
 
-    size_t Saves() const { return saves_; }
+    auto Saves() const -> size_t { return saves_; }
 
     // Drops the oldest saves until at most `keep` are left.
     void Trim(size_t keep) {
@@ -91,17 +96,17 @@ public:
 
     // Makes the mirror equal the save `back` saves ago (0 = newest) and forgets newer ones.
     // Live memory is untouched until Apply.
-    bool Rewind(size_t back) {
+    auto Rewind(size_t back) -> bool {
         if (back >= saves_) return false;
         ++stamp_;
         pending_.clear();
         for (; back; --back) {
-            Undo& u = undo_.back();
-            for (size_t i = 0; i < u.slots.size(); ++i) {
-                std::memcpy(Mirror(u.slots[i]), &u.old[i * kPageSize], kPageSize);
-                AddPending(u.slots[i]);
+            Undo& undo = undo_.back();
+            for (size_t i = 0; i < undo.slots.size(); ++i) {
+                std::memcpy(Mirror(undo.slots[i]), &undo.old[i * kPageSize], kPageSize);
+                AddPending(undo.slots[i]);
             }
-            spare_.push_back(std::move(u));
+            spare_.push_back(std::move(undo));
             undo_.pop_back();
             --saves_;
         }
@@ -110,98 +115,101 @@ public:
 
     // Second half of a load: also restore these pages (changed since the newest save).
     void AddDirty(const std::vector<uintptr_t>& dirty) {
-        for (uintptr_t a : dirty)
-            if (uint32_t s = SlotOf(a); s != kNone) AddPending(s);
+        for (uintptr_t page_address : dirty)
+            if (uint32_t slot = SlotOf(page_address); slot != kNone) AddPending(slot);
     }
     // Leaves these whole pages alone in the coming Apply: their contents mean nothing in the
     // save we go back to. Live memory then differs from the mirror there, so before they mean
     // something again, they must be passed to Save as dirty.
     void Skip(uintptr_t begin, uintptr_t end) {
-        for (uintptr_t a = begin; a < end; a += kPageSize)
-            if (uint32_t s = SlotOf(a); s != kNone && pages_[s].stamp == stamp_) pages_[s].stamp = stamp_ - 1;
+        for (uintptr_t page_address = begin; page_address < end; page_address += kPageSize)
+            if (uint32_t slot = SlotOf(page_address); slot != kNone && pages_[slot].stamp == stamp_)
+                pages_[slot].stamp = stamp_ - 1;
     }
-    // Whether Apply is going to write to the page that holds `a`.
-    bool Pending(uintptr_t a) const {
-        uint32_t s = SlotOf(a);
-        return s != kNone && pages_[s].stamp == stamp_;
+    // Whether Apply is going to write to the page that holds `address`.
+    auto Pending(uintptr_t address) const -> bool {
+        uint32_t slot = SlotOf(address);
+        return slot != kNone && pages_[slot].stamp == stamp_;
     }
     // Copies the pending pages to live memory, never writing to the holes (NormalizeRanges).
-    size_t Apply(const std::vector<Range>& holes) {
+    auto Apply(const std::vector<Range>& holes) -> size_t {
         size_t written = 0;
-        for (uint32_t s : pending_) {
-            if (pages_[s].stamp != stamp_) continue;  // skipped
-            auto* live = reinterpret_cast<uint8_t*>(pages_[s].addr);
-            uint64_t changed = ChangedChunks(live, Mirror(s));
-            pages_[s].changed = changed;
+        for (uint32_t slot : pending_) {
+            if (pages_[slot].stamp != stamp_) continue;  // skipped
+            auto* live = AsPointer<uint8_t*>(pages_[slot].addr);
+            uint64_t changed = ChangedChunks(live, Mirror(slot));
+            pages_[slot].changed = changed;
             if (!changed) continue;
             if (fine_.size() < pages_.size()) fine_.resize(pages_.size());
             for (uint32_t i = 0; i < 64; ++i)
-                if (changed >> i & 1) fine_[s][i] = ChangedWords(live + i * kChunk, Mirror(s) + i * kChunk);
-            CopyAround(pages_[s].addr, Mirror(s), kPageSize, holes);
+                if (changed >> i & 1) fine_[slot][i] = ChangedWords(live + i * kChunk, Mirror(slot) + i * kChunk);
+            CopyAround(pages_[slot].addr, Mirror(slot), kPageSize, holes);
             ++written;
         }
         pending_.clear();
         return written;
     }
 
-    // Whether the last Apply found different bytes in [a, a + n), to within 8 bytes.
-    bool Changed(uintptr_t a, uint32_t n) const {
-        for (uintptr_t end = a + n; a < end;) {
-            uint32_t in = uint32_t(a % kPageSize), k = uint32_t(std::min<uintptr_t>(end - a, kPageSize - in));
-            if (uint32_t s = SlotOf(a); s != kNone && pages_[s].stamp == stamp_) {
-                uint32_t first = in / kChunk, last = (in + k - 1) / kChunk;
+    // Whether the last Apply found different bytes in [address, address + n), to within 8 bytes.
+    auto Changed(uintptr_t address, uint32_t n) const -> bool {
+        for (uintptr_t end = address + n; address < end;) {
+            uint32_t offset = uint32_t(address % kPageSize),
+                     length = uint32_t(std::min<uintptr_t>(end - address, kPageSize - offset));
+            if (uint32_t slot = SlotOf(address); slot != kNone && pages_[slot].stamp == stamp_) {
+                uint32_t first = offset / kChunk, last = (offset + length - 1) / kChunk;
                 uint64_t mask = (~uint64_t(0) >> (63 - last)) & (~uint64_t(0) << first);
-                for (uint64_t hit = pages_[s].changed & mask; hit; hit &= hit - 1) {
-                    uint32_t i = uint32_t(std::countr_zero(hit));
-                    uint32_t from = i == first ? in % kChunk / 8 : 0, to = i == last ? (in + k - 1) % kChunk / 8 : 7;
-                    if (fine_[s][i] & (0xFF >> (7 - to)) & (0xFF << from)) return true;
+                for (uint64_t hit = pages_[slot].changed & mask; hit; hit &= hit - 1) {
+                    uint32_t chunk = uint32_t(std::countr_zero(hit));
+                    uint32_t from = chunk == first ? offset % kChunk / 8 : 0,
+                             last_word = chunk == last ? (offset + length - 1) % kChunk / 8 : 7;
+                    if (fine_[slot][chunk] & (0xFF >> (7 - last_word)) & (0xFF << from)) return true;
                 }
             }
-            a += k;
+            address += length;
         }
         return false;
     }
 
     // The mirror's bytes. False if any of them isn't tracked.
-    bool Read(uintptr_t addr, void* out, uint32_t n) const {
-        auto* o = static_cast<uint8_t*>(out);
+    auto Read(uintptr_t addr, void* out, uint32_t n) const -> bool {
+        auto* output = static_cast<uint8_t*>(out);
         while (n) {
-            uint32_t s = SlotOf(addr), in = uint32_t(addr % kPageSize), k = std::min(n, kPageSize - in);
-            if (s == kNone) return false;
-            std::memcpy(o, Mirror(s) + in, k);
-            addr += k; o += k; n -= k;
+            uint32_t slot = SlotOf(addr), offset = uint32_t(addr % kPageSize), length = std::min(n, kPageSize - offset);
+            if (slot == kNone) return false;
+            std::memcpy(output, Mirror(slot) + offset, length);
+            addr += length; output += length; n -= length;
         }
         return true;
     }
-    bool Contains(uintptr_t addr) const { return SlotOf(addr) != kNone; }
+    auto Contains(uintptr_t addr) const -> bool { return SlotOf(addr) != kNone; }
 
     // f(live address, mirror bytes) for every tracked page.
     template <typename F>
-    void ForEachPage(F f) const {
-        for (uint32_t s = 0; s < pages_.size(); ++s) f(pages_[s].addr, Mirror(s));
+    void ForEachPage(F visit) const {
+        for (uint32_t slot = 0; slot < pages_.size(); ++slot) visit(pages_[slot].addr, Mirror(slot));
     }
-    size_t PageCount() const { return pages_.size(); }
-    size_t UndoPages() const {
-        size_t n = 0;
-        for (auto& u : undo_) n += u.slots.size();
-        return n;
+    auto PageCount() const -> size_t { return pages_.size(); }
+    auto UndoPages() const -> size_t {
+        size_t count = 0;
+        for (auto& undo : undo_) count += undo.slots.size();
+        return count;
     }
 
 private:
     static constexpr uint32_t kNone = 0xFFFFFFFF, kChunkPages = 256;
     static constexpr uint32_t kChunk = kPageSize / 64;
     // One bit per 8 bytes of a chunk.
-    static uint8_t ChangedWords(const uint8_t* x, const uint8_t* y) {
+    static auto ChangedWords(const uint8_t* left, const uint8_t* right) -> uint8_t {
         uint8_t mask = 0;
         for (uint32_t i = 0; i < 8; ++i)
-            if (std::memcmp(x + i * 8, y + i * 8, 8) != 0) mask |= uint8_t(1 << i);
+            if (std::memcmp(left + i * 8, right + i * 8, 8) != 0) mask |= uint8_t(1 << i);
         return mask;
     }
-    static uint64_t ChangedChunks(const uint8_t* x, const uint8_t* y) {
-        if (std::memcmp(x, y, kPageSize) == 0) return 0;
+    static auto ChangedChunks(const uint8_t* left, const uint8_t* right) -> uint64_t {
+        if (std::memcmp(left, right, kPageSize) == 0) return 0;
         uint64_t mask = 0;
         for (uint32_t i = 0; i < 64; ++i)
-            if (std::memcmp(x + i * kChunk, y + i * kChunk, kChunk) != 0) mask |= uint64_t(1) << i;
+            if (std::memcmp(left + i * kChunk, right + i * kChunk, kChunk) != 0) mask |= uint64_t(1) << i;
         return mask;
     }
     struct Region {
@@ -219,25 +227,26 @@ private:
         std::vector<uint8_t> old;
     };
 
-    uint8_t* Mirror(uint32_t s) const { return chunks_[s / kChunkPages].get() + size_t(s % kChunkPages) * kPageSize; }
-    uint32_t SlotOf(uintptr_t a) const {
-        for (auto& r : regions_)
-            if (a >= r.base && a - r.base < uintptr_t(r.pages) * kPageSize) return r.slot[(a - r.base) / kPageSize];
+    auto Mirror(uint32_t slot) const -> uint8_t* { return chunks_[slot / kChunkPages].get() + size_t(slot % kChunkPages) * kPageSize; }
+    auto SlotOf(uintptr_t address) const -> uint32_t {
+        for (auto& region : regions_)
+            if (address >= region.base && address - region.base < uintptr_t(region.pages) * kPageSize)
+                return region.slot[(address - region.base) / kPageSize];
         return kNone;
     }
-    void AddPending(uint32_t s) {
-        if (pages_[s].stamp == stamp_) return;
-        pages_[s].stamp = stamp_;
-        pages_[s].changed = 0;
-        pending_.push_back(s);
+    void AddPending(uint32_t slot) {
+        if (pages_[slot].stamp == stamp_) return;
+        pages_[slot].stamp = stamp_;
+        pages_[slot].changed = 0;
+        pending_.push_back(slot);
     }
-    Undo TakeSpare() {
+    auto TakeSpare() -> Undo {
         if (spare_.empty()) return {};
-        Undo u = std::move(spare_.back());
+        Undo undo = std::move(spare_.back());
         spare_.pop_back();
-        u.slots.clear();
-        u.old.clear();
-        return u;
+        undo.slots.clear();
+        undo.old.clear();
+        return undo;
     }
 
     std::vector<Region> regions_;

@@ -12,7 +12,7 @@ void MatchWinsCount(int winner);
 
 // For MenuDraw, each frame after LobbyUpdate: whether there is something to show, and drawing it
 // (between NewFrame and Render).
-bool MatchWinsUpdate();
+auto MatchWinsUpdate() -> bool;
 void MatchWinsDraw();
 
 }  // namespace bsr

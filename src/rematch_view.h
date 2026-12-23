@@ -15,11 +15,11 @@ struct RematchView {
     uint32_t ms_left = 0, ms_total = 1;  // to answer: for the local player, and after that for the opponent
 };
 
-inline void DrawRematchQuestion(const RematchView& v) {
+inline void DrawRematchQuestion(const RematchView& question) {
     const ImGuiViewport* view = ImGui::GetMainViewport();
-    const float em = ImGui::GetFontSize();
+    const float font_size = ImGui::GetFontSize();
     ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x / 2, view->WorkPos.y + view->WorkSize.y * 0.7f}, 0, {0.5f, 0.5f});
-    ImGui::SetNextWindowSize({20 * em, 0});
+    ImGui::SetNextWindowSize({20 * font_size, 0});
     ImGui::SetNextWindowBgAlpha(0.9f);
     ImGui::Begin("##rematch", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                            ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
@@ -28,13 +28,13 @@ inline void DrawRematchQuestion(const RematchView& v) {
         ImGui::TextUnformatted(text);
     };
     auto time_bar = [&] {
-        ImGui::ProgressBar(float(v.ms_left) / float(v.ms_total), {-1, 0.4f * em}, "");
+        ImGui::ProgressBar(float(question.ms_left) / float(question.ms_total), {-1, 0.4f * font_size}, "");
     };
-    if (v.answered) {
-        centered(("Waiting for " + v.opponent + "...").c_str());
+    if (question.answered) {
+        centered(("Waiting for " + question.opponent + "...").c_str());
         time_bar();
     } else {
-        centered(v.they_want ? (v.opponent + " wants a rematch!").c_str() : "Rematch?");
+        centered(question.they_want ? (question.opponent + " wants a rematch!").c_str() : "Rematch?");
         time_bar();
         ImGui::Spacing();
         const float gap = ImGui::GetStyle().ItemSpacing.x;
@@ -45,13 +45,13 @@ inline void DrawRematchQuestion(const RematchView& v) {
             ImGui::PopStyleColor();
         };
         // Dark while an answer doesn't count, but the selection still shows.
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, v.may_answer ? 1.0f : 0.4f);
-        choice("Rematch", v.yes_selected);
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, question.may_answer ? 1.0f : 0.4f);
+        choice("Rematch", question.yes_selected);
         ImGui::SameLine(0, gap);
-        choice("Leave", !v.yes_selected);
+        choice("Leave", !question.yes_selected);
         ImGui::PopStyleVar();
         ImGui::Spacing();
-        centered(("Left or right, then confirm. " + std::to_string((v.ms_left + 999) / 1000) + " s").c_str());
+        centered(("Left or right, then confirm. " + std::to_string((question.ms_left + 999) / 1000) + " s").c_str());
     }
     ImGui::End();
 }

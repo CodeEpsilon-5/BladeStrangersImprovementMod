@@ -12,9 +12,9 @@ struct MatchSession {
     int local_player = -1;      // 0 = P1, 1 = P2, -1 = we are watching
     int spectators = 0;
     // The player we fight against, 0 if there is none.
-    uint64_t Opponent() const { return local_player < 0 ? 0 : fighters[1 - local_player]; }
+    auto Opponent() const -> uint64_t { return local_player < 0 ? 0 : fighters[1 - local_player]; }
 };
 // Nothing outside of a session. Game thread only.
-std::optional<MatchSession> CurrentMatchSession();
+auto CurrentMatchSession() -> std::optional<MatchSession>;
 
 }  // namespace bsr

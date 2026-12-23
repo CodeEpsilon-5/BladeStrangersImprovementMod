@@ -12,7 +12,7 @@ namespace bsr {
 struct RecordedInputs {
     uint32_t count[2] = {};
 };
-RecordedInputs RecordedSoFar();
+auto RecordedSoFar() -> RecordedInputs;
 
 void SpectatorsRoundStart();  // before the first save of the round
 // After each tick, never while replaying: lets the game send the inputs up to these counts.

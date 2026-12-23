@@ -12,6 +12,7 @@
 
 #include "addresses.h"
 #include "log.h"
+#include "pointer.h"
 #include "stack.h"
 
 namespace bsr {
@@ -46,70 +47,70 @@ void Record(void* self, void* frame) {
     }
     auto& draws = g_draws[g_run];
     if (draws.size() >= kMaxDraws) return;
-    Draw d{g_tick, g_inside, uint32_t(uintptr_t(self)), {}};
-    WalkStack(uint32_t(uintptr_t(frame)), d.callers);
-    draws.push_back(d);
+    Draw draw{g_tick, g_inside, uint32_t(uintptr_t(self)), {}};
+    WalkStack(uint32_t(uintptr_t(frame)), draw.callers);
+    draws.push_back(draw);
 }
 
-uint32_t __thiscall NextHook(void* self) { Record(self, __builtin_frame_address(0)); return g_next(self); }
-float __thiscall Float24Hook(void* self) { Record(self, __builtin_frame_address(0)); return g_float24(self); }
-float __thiscall Float2cHook(void* self) { Record(self, __builtin_frame_address(0)); return g_float2c(self); }
-float __thiscall Float30Hook(void* self) { Record(self, __builtin_frame_address(0)); return g_float30(self); }
+auto __thiscall NextHook(void* self) -> uint32_t { Record(self, __builtin_frame_address(0)); return g_next(self); }
+auto __thiscall Float24Hook(void* self) -> float { Record(self, __builtin_frame_address(0)); return g_float24(self); }
+auto __thiscall Float2cHook(void* self) -> float { Record(self, __builtin_frame_address(0)); return g_float2c(self); }
+auto __thiscall Float30Hook(void* self) -> float { Record(self, __builtin_frame_address(0)); return g_float30(self); }
 
-std::string GeneratorName(uint32_t self) {
+auto GeneratorName(uint32_t self) -> std::string {
     if (self == Rva(addr::kRngA)) return "A";
     if (self == Rva(addr::kRngB)) return "B";
-    char s[24];
-    snprintf(s, sizeof(s), "other@%#x", self);
-    return s;
+    char name[24];
+    snprintf(name, sizeof(name), "other@%#x", self);
+    return name;
 }
 
-bool Same(const Draw& a, const Draw& b) {
-    return a.tick == b.tick && std::equal(a.callers, a.callers + kCallers, b.callers);
+auto Same(const Draw& left, const Draw& right) -> bool {
+    return left.tick == right.tick && std::equal(left.callers, left.callers + kCallers, right.callers);
 }
 
 void CompareGenerator(uint32_t self) {
-    std::vector<const Draw*> in[2];
+    std::vector<const Draw*> inside[2];
     size_t outside[2] = {};
     std::map<std::string, int> outside_callers;
-    for (int r = 0; r < 2; ++r)
-        for (auto& d : g_draws[r]) {
-            if (d.self != self) continue;
-            if (d.inside) { in[r].push_back(&d); continue; }
-            ++outside[r];
-            ++outside_callers[StackText(d.callers)];
+    for (int run = 0; run < 2; ++run)
+        for (auto& draw : g_draws[run]) {
+            if (draw.self != self) continue;
+            if (draw.inside) { inside[run].push_back(&draw); continue; }
+            ++outside[run];
+            ++outside_callers[StackText(draw.callers)];
         }
     std::string name = GeneratorName(self);
     Log("SYNCTEST: RNG %s: draws inside ticks %zu / %zu, outside ticks %zu / %zu (first run / replay)",
-        name.c_str(), in[0].size(), in[1].size(), outside[0], outside[1]);
+        name.c_str(), inside[0].size(), inside[1].size(), outside[0], outside[1]);
     int shown = 0;
-    for (auto& [callers, n] : outside_callers)
-        if (++shown <= 5) Log("    outside a tick, %d times: %s", n, callers.c_str());
-    size_t n = std::min(in[0].size(), in[1].size()), i = 0;
-    while (i < n && Same(*in[0][i], *in[1][i])) ++i;
-    if (i == in[0].size() && i == in[1].size()) {
+    for (auto& [callers, count] : outside_callers)
+        if (++shown <= 5) Log("    outside a tick, %d times: %s", count, callers.c_str());
+    size_t shorter = std::min(inside[0].size(), inside[1].size()), differing = 0;
+    while (differing < shorter && Same(*inside[0][differing], *inside[1][differing])) ++differing;
+    if (differing == inside[0].size() && differing == inside[1].size()) {
         Log("    inside ticks: same draws by the same code in both runs");
         return;
     }
-    Log("    inside ticks: draw %zu is the first to differ", i);
-    for (int r = 0; r < 2; ++r)
-        for (size_t k = i ? i - 1 : 0; k < std::min(in[r].size(), i + 3); ++k)
-            Log("      %s draw %zu, tick %d: %s", r ? "replay   " : "first run", k, in[r][k]->tick,
-                StackText(in[r][k]->callers).c_str());
+    Log("    inside ticks: draw %zu is the first to differ", differing);
+    for (int run = 0; run < 2; ++run)
+        for (size_t k = differing ? differing - 1 : 0; k < std::min(inside[run].size(), differing + 3); ++k)
+            Log("      %s draw %zu, tick %d: %s", run ? "replay   " : "first run", k, inside[run][k]->tick,
+                StackText(inside[run][k]->callers).c_str());
 }
 
 template <typename T>
-bool Hook(uint32_t rva, T detour, T* orig) {
-    void* target = reinterpret_cast<void*>(Rva(rva));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(orig));
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("rng trace: hook at %#x failed: %s", rva, MH_StatusToString(s));
-    return s == MH_OK;
+auto Hook(uint32_t rva, T detour, T* orig) -> bool {
+    void* target = AsPointer<void*>(Rva(rva));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(orig));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("rng trace: hook at %#x failed: %s", rva, MH_StatusToString(status));
+    return status == MH_OK;
 }
 
 }  // namespace
 
-bool RngTraceInit() {
+auto RngTraceInit() -> bool {
     return Hook(addr::kRngNext, &NextHook, &g_next) && Hook(addr::kRngFloat24, &Float24Hook, &g_float24) &&
            Hook(addr::kRngFloat2C, &Float2cHook, &g_float2c) &&
            Hook(addr::kRngFloat30, &Float30Hook, &g_float30);
@@ -133,7 +134,7 @@ void RngTraceTick(int tick, bool inside) {
 void RngTraceCompare() {
     std::map<uint32_t, int> generators;
     for (auto& run : g_draws)
-        for (auto& d : run) ++generators[d.self];
+        for (auto& draw : run) ++generators[draw.self];
     if (g_other_threads) Log("SYNCTEST: %ld random draws came from other threads", g_other_threads);
     // The two global generators always, then the busiest of the rest.
     CompareGenerator(Rva(addr::kRngA));
@@ -141,7 +142,7 @@ void RngTraceCompare() {
     generators.erase(Rva(addr::kRngA));
     generators.erase(Rva(addr::kRngB));
     std::vector<std::pair<int, uint32_t>> rest;
-    for (auto& [self, n] : generators) rest.push_back({n, self});
+    for (auto& [self, count] : generators) rest.push_back({count, self});
     std::sort(rest.rbegin(), rest.rend());
     if (!rest.empty()) Log("SYNCTEST: %zu other generators in use", rest.size());
     for (size_t i = 0; i < rest.size() && i < 4; ++i) CompareGenerator(rest[i].second);

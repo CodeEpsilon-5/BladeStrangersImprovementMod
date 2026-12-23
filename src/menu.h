@@ -5,7 +5,7 @@ namespace bsr {
 
 // The in-game menu, drawn over the finished frame. Call right before SwapBuffers, never from
 // the game's tick: ticks are replayed. Its memory is our own, so loads don't touch it.
-void MenuDraw(HDC dc);
+void MenuDraw(HDC device_context);
 
 // Hides the keyboard from the game while the menu is open. Same thread as MenuDraw.
 void MenuFilterKeyboard(BYTE keys[256]);

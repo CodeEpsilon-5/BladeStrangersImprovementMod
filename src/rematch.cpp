@@ -17,6 +17,7 @@
 #include "match_wins.h"
 #include "menu.h"
 #include "online.h"
+#include "pointer.h"
 #include "rematch_view.h"
 #include "rematch_vote.h"
 #include "version.h"
@@ -47,27 +48,28 @@ enum : uint32_t { kRoom = 0x0C, kCasual = 0x0D };  // 0x0B is ranked
 constexpr uint32_t kRoleOffset = 0x14, kSpectator = 2;  // [[kNetPtr] + 4]
 
 template <class T>
-T& At(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-uintptr_t Pointer(uintptr_t a) { return At<uint32_t>(a); }
+auto At(uintptr_t address) -> T& { return *AsPointer<T*>(address); }
+auto Pointer(uintptr_t address) -> uintptr_t { return At<uint32_t>(address); }
 
 // --- Steam's reliable, ordered peer-to-peer messages, on a channel of our own.
 constexpr int kChannel = 72, kReliable = 2;
 struct Net {
-    bool(__cdecl* send)(void*, uint64_t to, const void*, uint32_t size, int type, int channel);
+    bool(__cdecl* send)(void*, uint64_t receiver, const void*, uint32_t size, int type, int channel);
     bool(__cdecl* available)(void*, uint32_t* size, int channel);
     bool(__cdecl* read)(void*, void*, uint32_t room, uint32_t* size, uint64_t* from, int channel);
     void* iface;
 };
 Net g_net = {};
 
-bool Connect() {
+auto Connect() -> bool {
     static bool tried = false;
     if (tried) return g_net.iface != nullptr;
     HMODULE dll = GetModuleHandleW(L"steam_api.dll");
     if (!dll) return false;
-    auto get = [&](auto& f, const char* name) {
-        f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(reinterpret_cast<void*>(GetProcAddress(dll, name)));
-        return f != nullptr;
+    auto get = [&](auto& function, const char* name) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(
+            reinterpret_cast<void*>(GetProcAddress(dll, name)));
+        return function != nullptr;
     };
     int(__cdecl * user)() = nullptr;
     int(__cdecl * pipe)() = nullptr;
@@ -111,39 +113,39 @@ bool g_restarting = false;  // agreed; waiting for the game to set up the next r
 bool g_yes_selected = true;
 
 // The player we fought against, if they have this version of the protocol.
-std::optional<Opponent> FindOpponent() {
+auto FindOpponent() -> std::optional<Opponent> {
     const auto match = CurrentMatchSession();
     if (!match || !match->Opponent()) return {};
-    for (const LobbyPlayer& p : CurrentLobby().players)
-        if (!p.self && p.id == match->Opponent() && p.protocol == kProtocol)
-            return Opponent{p.id, p.name, match->self < p.id};
+    for (const LobbyPlayer& player : CurrentLobby().players)
+        if (!player.self && player.id == match->Opponent() && player.protocol == kProtocol)
+            return Opponent{player.id, player.name, match->self < player.id};
     return {};
 }
 
-uintptr_t Match() {
+auto Match() -> uintptr_t {
     uintptr_t app = Pointer(Rva(kAppPtr));
     return app ? Pointer(app + kMatchOffset) : 0;
 }
 
 // Whether the game has an online session that isn't in the middle of synchronized play.
-bool SessionIdle() {
-    uintptr_t n = Pointer(Rva(addr::kNetPtr));
-    return n && At<uint8_t>(n + 0x18) && !At<uint8_t>(n + 0x1A);
+auto SessionIdle() -> bool {
+    uintptr_t net = Pointer(Rva(addr::kNetPtr));
+    return net && At<uint8_t>(net + 0x18) && !At<uint8_t>(net + 0x1A);
 }
 
-bool IsSpectator() {
-    uintptr_t n = Pointer(Rva(addr::kNetPtr)), session = n ? Pointer(n + 4) : 0;
+auto IsSpectator() -> bool {
+    uintptr_t net = Pointer(Rva(addr::kNetPtr)), session = net ? Pointer(net + 4) : 0;
     return !session || At<uint32_t>(session + kRoleOffset) == kSpectator;
 }
 
-bool MatchOver(uintptr_t battle, uintptr_t match) {
+auto MatchOver(uintptr_t battle, uintptr_t match) -> bool {
     uint32_t need = At<uint32_t>(battle + kWinsNeeded);
     return need && (At<uint8_t>(match + kWins[0]) >= need || At<uint8_t>(match + kWins[1]) >= need);
 }
 
 // Confirm, cancel, left and right are the game's own menu buttons, on every device.
 enum : uint32_t { kConfirm = 1, kCancel = 0x80000000, kLeft = 0x8000, kRight = 0x10000 };
-uint32_t PressedButtons(bool first) {
+auto PressedButtons(bool first) -> uint32_t {
     static uint32_t last[8];
     uintptr_t devices = Pointer(Rva(addr::kInputManagerPtr));
     uint32_t pressed = 0;
@@ -171,19 +173,19 @@ void Receive(uint32_t now) {
         uint8_t data[64];
         uint64_t from = 0;
         if (!g_net.read(g_net.iface, data, sizeof(data), &size, &from, kChannel)) break;
-        Packet p;
-        if (from != g_opponent.id || size != sizeof(p)) continue;
-        std::memcpy(&p, data, sizeof(p));
-        if (p.magic != kMagic || p.match != g_match) continue;
-        g_vote->Receive(p.message, now);
+        Packet packet;
+        if (from != g_opponent.id || size != sizeof(packet)) continue;
+        std::memcpy(&packet, data, sizeof(packet));
+        if (packet.magic != kMagic || packet.match != g_match) continue;
+        g_vote->Receive(packet.message, now);
     }
 }
 
 void Send() {
-    for (RematchVote::Message m : g_vote->TakeMessages()) {
-        Packet p = {kMagic, g_match, m};
-        if (!g_net.send(g_net.iface, g_opponent.id, &p, sizeof(p), kReliable, kChannel))
-            Log("rematch: Steam didn't take message %u", unsigned(m));
+    for (RematchVote::Message message : g_vote->TakeMessages()) {
+        Packet packet = {kMagic, g_match, message};
+        if (!g_net.send(g_net.iface, g_opponent.id, &packet, sizeof(packet), kReliable, kChannel))
+            Log("rematch: Steam didn't take message %u", unsigned(message));
     }
 }
 
@@ -197,7 +199,8 @@ void Ask(uintptr_t battle, uintptr_t match) {
     else if (IsSpectator()) why_not = "watching";
     else if (replay) why_not = "a replay";
     // A spectator's game wouldn't know that the match starts over, and would go on to the results.
-    else if (const auto m = CurrentMatchSession(); m && m->spectators) why_not = "someone is watching";
+    else if (const auto match_session = CurrentMatchSession(); match_session && match_session->spectators)
+        why_not = "someone is watching";
     else if (!opponent) why_not = "the other player doesn't have this version of the mod";
     else if (!Connect()) why_not = "no Steam networking";
     Log("rematch: match %u is over, %u-%u, game type %#x: %s", g_match, At<uint8_t>(match + kWins[0]),
@@ -210,7 +213,7 @@ void Ask(uintptr_t battle, uintptr_t match) {
 }
 
 // One tick with the question up. Returns whether it is still open.
-bool AskTick() {
+auto AskTick() -> bool {
     const uint32_t now = GetTickCount();
     if (uint32_t pressed = PressedButtons(false); !g_vote->Answered()) {
         if (pressed & (kLeft | kRight)) g_yes_selected = (pressed & kLeft) != 0;
@@ -232,16 +235,16 @@ void ClearRecording() {
     if (At<uint32_t>(app + kReplayModeOffset) != 1) return;
     const int rounds = int(At<uint32_t>(app + kReplayRoundsOffset + 4) - At<uint32_t>(app + kReplayRoundsOffset)) / 4;
     if (recorder && At<uint8_t>(recorder + 0x8FC)) {
-        auto* outer = reinterpret_cast<CRITICAL_SECTION*>(recorder + 0x1C);
-        auto* inner = reinterpret_cast<CRITICAL_SECTION*>(recorder + 0x8D0);
+        auto* outer = AsPointer<CRITICAL_SECTION*>(recorder + 0x1C);
+        auto* inner = AsPointer<CRITICAL_SECTION*>(recorder + 0x8D0);
         EnterCriticalSection(outer);
         EnterCriticalSection(inner);
-        reinterpret_cast<void(__fastcall*)(uintptr_t)>(Rva(kRecorderClear))(recorder);
+        AsPointer<void(__fastcall*)(uintptr_t)>(Rva(kRecorderClear))(recorder);
         LeaveCriticalSection(inner);
         LeaveCriticalSection(outer);
-        reinterpret_cast<void(__fastcall*)(uintptr_t)>(Rva(kRecorderStart))(recorder);
+        AsPointer<void(__fastcall*)(uintptr_t)>(Rva(kRecorderStart))(recorder);
     }
-    reinterpret_cast<void(__cdecl*)()>(Rva(kReplayClear))();
+    AsPointer<void(__cdecl*)()>(Rva(kReplayClear))();
     Log("rematch: dropped %d recorded rounds of the last match", rounds);
 }
 
@@ -249,13 +252,13 @@ void ClearRecording() {
 // never takes them off, because its own matches always start with a new battle.
 void ResetBanner(uintptr_t battle) {
     if (uintptr_t sprite = Pointer(battle + kBannerSprite))
-        reinterpret_cast<void(__fastcall*)(uintptr_t)>(Rva(kSpriteReset))(sprite);
+        AsPointer<void(__fastcall*)(uintptr_t)>(Rva(kSpriteReset))(sprite);
 }
 
 using BattleTickFn = int(__fastcall*)(uintptr_t battle, int edx);
 BattleTickFn g_orig_battle_tick = nullptr;
 
-int __fastcall BattleTickHook(uintptr_t battle, int edx) {
+auto __fastcall BattleTickHook(uintptr_t battle, int edx) -> int {
     const uint32_t state = At<uint32_t>(battle + kState), next = At<uint32_t>(battle + kNextState);
     if (state == kStateLoad) {  // a new battle; nobody can have asked about it yet
         g_match = 0;
@@ -291,7 +294,7 @@ int __fastcall BattleTickHook(uintptr_t battle, int edx) {
             g_vote.reset();
             if (rematch) {
                 // With 0-0 the game sees an unfinished match, and starts another round.
-                for (uint32_t w : kWins) At<uint8_t>(match + w) = 0;
+                for (uint32_t win_offset : kWins) At<uint8_t>(match + win_offset) = 0;
                 At<uint8_t>(battle + kDecidingRound) = 0;
                 At<uint32_t>(battle + kExtraRound) = 0;
                 g_restarting = true;
@@ -317,16 +320,16 @@ int __fastcall BattleTickHook(uintptr_t battle, int edx) {
 
 }  // namespace
 
-bool RematchInit() {
-    void* target = reinterpret_cast<void*>(Rva(kBattleTick));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&BattleTickHook),
-                                reinterpret_cast<void**>(&g_orig_battle_tick));
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("rematch: hook failed: %s", MH_StatusToString(s));
-    return s == MH_OK;
+auto RematchInit() -> bool {
+    void* target = AsPointer<void*>(Rva(kBattleTick));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&BattleTickHook),
+                                     reinterpret_cast<void**>(&g_orig_battle_tick));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("rematch: hook failed: %s", MH_StatusToString(status));
+    return status == MH_OK;
 }
 
-bool RematchVisible() { return g_vote.has_value(); }
+auto RematchVisible() -> bool { return g_vote.has_value(); }
 
 void RematchDraw() {
     if (!g_vote) return;

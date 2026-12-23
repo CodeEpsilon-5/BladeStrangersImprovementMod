@@ -7,7 +7,7 @@ namespace bsr {
 // while you play, loads, replays the same inputs, and compares both runs tick by tick.
 // A rollback netcode needs both runs to be identical.
 void SyncTestStart();
-bool SyncTestRunning();
+auto SyncTestRunning() -> bool;
 
 // Called around every game tick.
 void SyncTestBeforeTick();

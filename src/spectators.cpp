@@ -8,20 +8,21 @@
 #include "addresses.h"
 #include "log.h"
 #include "match_session.h"
+#include "pointer.h"
 #include "state.h"
 
 namespace bsr {
 namespace {
 
 template <class T>
-T& At(uintptr_t a) { return *reinterpret_cast<T*>(a); }
-uintptr_t Pointer(uintptr_t a) { return At<uint32_t>(a); }
+auto At(uintptr_t address) -> T& { return *AsPointer<T*>(address); }
+auto Pointer(uintptr_t address) -> uintptr_t { return At<uint32_t>(address); }
 
-uintptr_t Stream() { return Pointer(Rva(addr::kNetPlayManagerPtr)); }
-uintptr_t App() { return Pointer(Rva(addr::kGameAppPtr)); }
+auto Stream() -> uintptr_t { return Pointer(Rva(addr::kNetPlayManagerPtr)); }
+auto App() -> uintptr_t { return Pointer(Rva(addr::kGameAppPtr)); }
 
 // The recorded round that is being sent, or 0.
-uintptr_t SentRound() {
+auto SentRound() -> uintptr_t {
     const uintptr_t stream = Stream(), app = App();
     if (!stream || !app) return 0;
     const int32_t index = At<int32_t>(stream + addr::kStreamRound);
@@ -32,10 +33,10 @@ uintptr_t SentRound() {
 
 class Lock {
 public:
-    explicit Lock(uintptr_t a) : section_(&At<CRITICAL_SECTION>(a)) { EnterCriticalSection(section_); }
+    explicit Lock(uintptr_t address) : section_(&At<CRITICAL_SECTION>(address)) { EnterCriticalSection(section_); }
     ~Lock() { LeaveCriticalSection(section_); }
     Lock(const Lock&) = delete;
-    Lock& operator=(const Lock&) = delete;
+    auto operator=(const Lock&) -> Lock& = delete;
 
 private:
     CRITICAL_SECTION* section_;
@@ -65,18 +66,19 @@ void RestorePosition() {
     const uint32_t state = At<uint32_t>(stream + addr::kStreamState);
     if (g_round != At<int32_t>(stream + addr::kStreamRound) || state < addr::kStreamOpening) return;
     if (Pointer(app + addr::kReplayReading) != round)
-        reinterpret_cast<bool(__stdcall*)(int32_t, void*)>(Rva(addr::kReplayOpen))(g_round, nullptr);
+        AsPointer<bool(__stdcall*)(int32_t, void*)>(Rva(addr::kReplayOpen))(g_round, nullptr);
     if (state > addr::kStreamOpening && !(At<uint32_t>(round + addr::kRoundFlags) & addr::kRoundBeingRead))
-        reinterpret_cast<bool(__cdecl*)()>(Rva(addr::kReplayStartReading))();
-    for (uint32_t p = 0; p < 2; ++p)
-        while (At<uint32_t>(round + addr::kRoundRead + 4 * p) < g_read[p])
-            if (!reinterpret_cast<bool(__stdcall*)(uint32_t)>(Rva(addr::kReplayNext))(p)) return Fail("the recording is too short");
+        AsPointer<bool(__cdecl*)()>(Rva(addr::kReplayStartReading))();
+    for (uint32_t player = 0; player < 2; ++player)
+        while (At<uint32_t>(round + addr::kRoundRead + 4 * player) < g_read[player])
+            if (!AsPointer<bool(__stdcall*)(uint32_t)>(Rva(addr::kReplayNext))(player)) return Fail("the recording is too short");
 }
 
 void RememberPosition() {
     const uintptr_t round = SentRound();
     g_round = round ? At<int32_t>(Stream() + addr::kStreamRound) : -1;
-    for (uint32_t p = 0; p < 2; ++p) g_read[p] = round ? At<uint32_t>(round + addr::kRoundRead + 4 * p) : 0;
+    for (uint32_t player = 0; player < 2; ++player)
+        g_read[player] = round ? At<uint32_t>(round + addr::kRoundRead + 4 * player) : 0;
 }
 
 // The buffer itself was made outside of the saved memory, but the small object that owns it comes
@@ -86,9 +88,9 @@ void KeepBufferOwner(uintptr_t buffer) {
     constexpr uint32_t kSize = 0x18, kSlack = 64;  // the pool writes its link next to the object
     const uintptr_t owner = Pointer(buffer + addr::kStreamBufferOwner);
     auto* memory = new uint8_t[kSize + 2 * kSlack]();
-    std::memcpy(memory + kSlack, reinterpret_cast<void*>(owner), kSize);
+    std::memcpy(memory + kSlack, AsPointer<void*>(owner), kSize);
     At<uint32_t>(buffer + addr::kStreamBufferOwner) = uint32_t(reinterpret_cast<uintptr_t>(memory + kSlack));
-    reinterpret_cast<void(__fastcall*)(uintptr_t)>(Rva(addr::kMemBlockDelete))(owner);
+    AsPointer<void(__fastcall*)(uintptr_t)>(Rva(addr::kMemBlockDelete))(owner);
     ++g_new_buffers;
 }
 
@@ -99,7 +101,7 @@ void StreamStep(uintptr_t stream, uintptr_t session) {
     }
     const uint32_t buffer = At<uint32_t>(stream + addr::kStreamBuffer);
     AllocateOutsideSaves(true);
-    reinterpret_cast<void(__fastcall*)(uintptr_t, void*, uintptr_t)>(Rva(addr::kStreamStep))(stream, nullptr, session);
+    AsPointer<void(__fastcall*)(uintptr_t, void*, uintptr_t)>(Rva(addr::kStreamStep))(stream, nullptr, session);
     AllocateOutsideSaves(false);
     const uint32_t now = At<uint32_t>(stream + addr::kStreamBuffer);
     if (now && now != buffer) KeepBufferOwner(now);
@@ -107,11 +109,12 @@ void StreamStep(uintptr_t stream, uintptr_t session) {
 
 }  // namespace
 
-RecordedInputs RecordedSoFar() {
-    RecordedInputs r;
+auto RecordedSoFar() -> RecordedInputs {
+    RecordedInputs inputs;
     if (const uintptr_t round = g_sending ? SentRound() : 0)
-        for (uint32_t p = 0; p < 2; ++p) r.count[p] = At<uint32_t>(round + addr::kRoundRecorded + 4 * p);
-    return r;
+        for (uint32_t player = 0; player < 2; ++player)
+            inputs.count[player] = At<uint32_t>(round + addr::kRoundRecorded + 4 * player);
+    return inputs;
 }
 
 void SpectatorsRoundStart() {
@@ -142,14 +145,15 @@ void SpectatorsSend(const RecordedInputs& final) {
 
     auto& recorded = At<RecordedInputs>(round + addr::kRoundRecorded);
     const RecordedInputs all = recorded;
-    for (uint32_t p = 0; p < 2; ++p) recorded.count[p] = std::min(all.count[p], final.count[p]);
+    for (uint32_t player = 0; player < 2; ++player)
+        recorded.count[player] = std::min(all.count[player], final.count[player]);
     StreamStep(stream, session);
     recorded = all;
     RememberPosition();
 
     const uint32_t now = At<uint32_t>(stream + addr::kStreamState);
     if (now != state) Log("spectators: stream state %u, %u inputs recorded", now, all.count[0]);
-    if (now >= addr::kStreamReading) g_sent.inputs = *reinterpret_cast<uint32_t*>(Pointer(stream + addr::kStreamSent));
+    if (now >= addr::kStreamReading) g_sent.inputs = *AsPointer<uint32_t*>(Pointer(stream + addr::kStreamSent));
     g_sent.most_waiting = std::max(g_sent.most_waiting, all.count[0] - std::min(all.count[0], g_sent.inputs));
     ++g_sent.ticks;
 }
@@ -171,7 +175,7 @@ void SpectatorsRoundEnd() {
 void SpectatorsWatch() {
     static int32_t round = -1;
     static uint32_t ticks = 0, waits = 0, least = ~0u, most = 0;
-    const uintptr_t stream = Stream(), n = Pointer(Rva(addr::kNetPtr));
+    const uintptr_t stream = Stream(), net = Pointer(Rva(addr::kNetPtr));
     const auto match = CurrentMatchSession();
     const bool playing = stream && App() && match && match->local_player < 0 && Pointer(App() + addr::kReplayReading) &&
                          At<uint32_t>(stream + addr::kStreamState) >= addr::kStreamReading &&
@@ -188,8 +192,8 @@ void SpectatorsWatch() {
     }
     if (!playing) return;
     ++ticks;
-    waits += At<uint8_t>(n + addr::kNetPlaybackWaits) != 0;
-    const uint32_t got = *reinterpret_cast<uint32_t*>(Pointer(stream + addr::kStreamSent));
+    waits += At<uint8_t>(net + addr::kNetPlaybackWaits) != 0;
+    const uint32_t got = *AsPointer<uint32_t*>(Pointer(stream + addr::kStreamSent));
     const uint32_t played = At<uint32_t>(Pointer(App() + addr::kReplayReading) + addr::kRoundRead);
     const uint32_t ahead = got - std::min(got, played);
     least = std::min(least, ahead);

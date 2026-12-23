@@ -6,6 +6,7 @@
 
 #include "addresses.h"
 #include "log.h"
+#include "pointer.h"
 
 namespace {
 bsr::ButtonFilter g_filter = nullptr;
@@ -16,10 +17,10 @@ bsr::ButtonFilter g_filter = nullptr;
 extern "C" {
 void* bsr_read_buttons_orig = nullptr;
 void bsr_read_buttons_hook();
-bsr::Buttons* __cdecl bsr_call_read_buttons(uintptr_t device, const void* table, bsr::Buttons* out);
+auto __cdecl bsr_call_read_buttons(uintptr_t device, const void* table, bsr::Buttons* out) -> bsr::Buttons*;
 
-__attribute__((used)) bsr::Buttons* __cdecl bsr_read_buttons(uintptr_t device, const void* table,
-                                                             bsr::Buttons* out) {
+__attribute__((used)) auto __cdecl bsr_read_buttons(uintptr_t device, const void* table,
+                                                    bsr::Buttons* out) -> bsr::Buttons* {
     bsr_call_read_buttons(device, table, out);
     *out = g_filter(device, *out);
     return out;
@@ -49,25 +50,25 @@ _bsr_call_read_buttons:
 
 namespace bsr {
 
-bool ButtonsInit(ButtonFilter filter) {
+auto ButtonsInit(ButtonFilter filter) -> bool {
     g_filter = filter;
-    void* target = reinterpret_cast<void*>(Rva(addr::kReadButtons));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&bsr_read_buttons_hook), &bsr_read_buttons_orig);
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("buttons: hook failed: %s", MH_StatusToString(s));
-    return s == MH_OK;
+    void* target = AsPointer<void*>(Rva(addr::kReadButtons));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&bsr_read_buttons_hook), &bsr_read_buttons_orig);
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("buttons: hook failed: %s", MH_StatusToString(status));
+    return status == MH_OK;
 }
 
-uintptr_t PlayerDevice(int player) {
-    return reinterpret_cast<uintptr_t(__fastcall*)(int)>(Rva(addr::kPlayerDevice))(player);
+auto PlayerDevice(int player) -> uintptr_t {
+    return AsPointer<uintptr_t(__fastcall*)(int)>(Rva(addr::kPlayerDevice))(player);
 }
 
-Buttons ReadLiveButtons(uintptr_t device) { return ReadLiveButtons(device, Rva(addr::kFightKeyTable)); }
+auto ReadLiveButtons(uintptr_t device) -> Buttons { return ReadLiveButtons(device, Rva(addr::kFightKeyTable)); }
 
-Buttons ReadLiveButtons(uintptr_t device, uintptr_t key_table) {
-    Buttons b = {};
-    if (device) bsr_call_read_buttons(device, reinterpret_cast<const void*>(key_table), &b);
-    return b;
+auto ReadLiveButtons(uintptr_t device, uintptr_t key_table) -> Buttons {
+    Buttons buttons = {};
+    if (device) bsr_call_read_buttons(device, AsPointer<const void*>(key_table), &buttons);
+    return buttons;
 }
 
 }  // namespace bsr

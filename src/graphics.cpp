@@ -10,6 +10,7 @@
 #include "gpu_objects.h"
 #include "iat.h"
 #include "log.h"
+#include "pointer.h"
 #include "state.h"
 #include "textures.h"
 
@@ -25,7 +26,7 @@ constexpr BufferLayout kIndex = {addr::kIndexBufferList, 0x14, 0x18, 2, 0x24};
 constexpr uint32_t kNextOlder = 0x0C;
 constexpr uint8_t kChanged = 1;
 
-uint32_t Read32(uintptr_t a) { return *reinterpret_cast<const uint32_t*>(a); }
+auto Read32(uintptr_t address) -> uint32_t { return *AsPointer<const uint32_t*>(address); }
 
 struct Marked {
     size_t buffers = 0, marked = 0, bytes = 0;
@@ -33,21 +34,22 @@ struct Marked {
 
 using ChangedFn = bool (*)(uintptr_t addr, uint32_t size);
 
-Marked MarkBuffers(const BufferLayout& l, ChangedFn changed) {
-    Marked m;
-    for (uintptr_t b = Read32(Rva(l.list)); b > 1 && m.buffers < 100000; b = Read32(b + kNextOlder)) {
-        ++m.buffers;
-        uintptr_t data = Read32(b + l.data);
-        uint32_t size = Read32(b + l.size) * l.size_unit;
+auto MarkBuffers(const BufferLayout& layout, ChangedFn changed) -> Marked {
+    Marked totals;
+    for (uintptr_t buffer = Read32(Rva(layout.list)); buffer > 1 && totals.buffers < 100000;
+         buffer = Read32(buffer + kNextOlder)) {
+        ++totals.buffers;
+        uintptr_t data = Read32(buffer + layout.data);
+        uint32_t size = Read32(buffer + layout.size) * layout.size_unit;
         if (!data || !size) continue;
         // The flags too: if they differ, the GPU may not have the live contents either. Not the
         // rest of the object, which changes whenever the buffer is drawn.
-        if (!changed(b + l.flags, 1) && !changed(data, size)) continue;
-        *reinterpret_cast<uint8_t*>(b + l.flags) |= kChanged;
-        ++m.marked;
-        m.bytes += size;
+        if (!changed(buffer + layout.flags, 1) && !changed(data, size)) continue;
+        *AsPointer<uint8_t*>(buffer + layout.flags) |= kChanged;
+        ++totals.marked;
+        totals.bytes += size;
     }
-    return m;
+    return totals;
 }
 
 // The quads of each R2dScreen (HUD, menus, text) live in a batch of their own that isn't in
@@ -62,24 +64,24 @@ DrawBatchFn g_orig_draw_batch = nullptr;
 void __fastcall DrawBatchHook(uintptr_t batch, void* edx, void* shader) {
     bool& again = g_batches[batch];
     if (again && Read32(batch + kBatchData) && Read32(batch + kBatchVertices))
-        *reinterpret_cast<uint16_t*>(batch + kBatchChanged) = 0x0101;
+        *AsPointer<uint16_t*>(batch + kBatchChanged) = 0x0101;
     again = false;
     g_orig_draw_batch(batch, edx, shader);
 }
 
-Marked MarkBatches(ChangedFn changed) {
-    Marked m;
+auto MarkBatches(ChangedFn changed) -> Marked {
+    Marked totals;
     for (auto& [batch, again] : g_batches) {
-        ++m.buffers;
+        ++totals.buffers;
         // The batch may be gone by now; then this reads some other object, which is harmless.
         uint32_t data = Read32(batch + kBatchData), bytes = Read32(batch + kBatchBytes);
         bool sane = data && bytes <= 0x400000 && data < 0u - bytes;
         if (!again && !changed(batch, kBatchSize) && !(sane && changed(data, bytes))) continue;
         again = true;
-        ++m.marked;
-        m.bytes += sane ? bytes : 0;
+        ++totals.marked;
+        totals.bytes += sane ? bytes : 0;
     }
-    return m;
+    return totals;
 }
 
 GpuObjects g_buffers, g_textures;
@@ -94,7 +96,7 @@ void WINAPI DeleteTexturesHook(int n, uint32_t* ids) { g_textures.Delete(n, ids)
 
 // The engine fills these pointers in when it sets up OpenGL.
 void HookPointer(uint32_t rva, IdsFn hook, IdsFn& real) {
-    auto* slot = reinterpret_cast<IdsFn*>(Rva(rva));
+    auto* slot = AsPointer<IdsFn*>(Rva(rva));
     if (!*slot || *slot == hook) return;
     real = *slot;
     *slot = hook;
@@ -105,26 +107,26 @@ Marked g_vertex, g_index, g_batch;
 void (*g_add_drawing)(double) = nullptr;
 double g_drawing_start = 0;
 decltype(&SwapBuffers) g_real_swap = nullptr;
-BOOL WINAPI SwapHook(HDC dc) {
+auto WINAPI SwapHook(HDC device_context) -> BOOL {
     if (g_add_drawing && g_drawing_start) g_add_drawing(NowMs() - g_drawing_start);
     TexturesFrameDrawn();
     g_drawing_start = 0;
-    return g_real_swap(dc);
+    return g_real_swap(device_context);
 }
 
 }  // namespace
 
-bool GraphicsInit() {
+auto GraphicsInit() -> bool {
     if (!PatchIat(addr::kIatGlGenTextures, &GenTexturesHook, &g_textures.real_create) ||
         !PatchIat(addr::kIatGlDeleteTextures, &DeleteTexturesHook, &g_textures.real_delete))
         return false;
     PatchIat(addr::kIatSwapBuffers, &SwapHook, &g_real_swap);
-    void* target = reinterpret_cast<void*>(Rva(addr::kDraw2dBatch));
-    MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&DrawBatchHook),
-                                reinterpret_cast<void**>(&g_orig_draw_batch));
-    if (s == MH_OK) s = MH_EnableHook(target);
-    if (s != MH_OK) Log("graphics: hook failed: %s", MH_StatusToString(s));
-    return s == MH_OK && TexturesInit();
+    void* target = AsPointer<void*>(Rva(addr::kDraw2dBatch));
+    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&DrawBatchHook),
+                                     reinterpret_cast<void**>(&g_orig_draw_batch));
+    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status != MH_OK) Log("graphics: hook failed: %s", MH_StatusToString(status));
+    return status == MH_OK && TexturesInit();
 }
 
 void GraphicsBeforeSave(uint32_t newest, uint32_t oldest) {
@@ -148,7 +150,7 @@ void GraphicsAfterLoad(ChangedFn changed) {
     TexturesAfterLoad(changed);
 }
 
-size_t GraphicsMarked() { return g_vertex.marked + g_index.marked + g_batch.marked; }
+auto GraphicsMarked() -> size_t { return g_vertex.marked + g_index.marked + g_batch.marked; }
 
 void MeasureDrawing(void (*add)(double)) { g_add_drawing = add; }
 void DrawingStartsNow() { g_drawing_start = NowMs(); }

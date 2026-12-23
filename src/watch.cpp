@@ -36,24 +36,24 @@ void RecordWrite(int slot, const CONTEXT* ctx) {
     uint32_t callers[kCallers];
     WalkStack(ctx->Ebp, callers);
     uint32_t eip = ctx->Eip - uint32_t(GameBase());
-    Writer* w = g_writers[slot];
-    int n = g_writer_count[slot], i = 0;
-    while (i < n && !(w[i].eip == eip && w[i].inside == g_inside &&
-                      std::memcmp(w[i].callers, callers, sizeof(callers)) == 0))
-        ++i;
-    if (i == n) {
-        if (n == kMaxWriters) { ++g_dropped; return; }
-        w[i] = {eip, g_inside, {}, {0, 0}, {-1, -1}};
-        std::memcpy(w[i].callers, callers, sizeof(callers));
+    Writer* writers = g_writers[slot];
+    int count = g_writer_count[slot], index = 0;
+    while (index < count && !(writers[index].eip == eip && writers[index].inside == g_inside &&
+                              std::memcmp(writers[index].callers, callers, sizeof(callers)) == 0))
+        ++index;
+    if (index == count) {
+        if (count == kMaxWriters) { ++g_dropped; return; }
+        writers[index] = {eip, g_inside, {}, {0, 0}, {-1, -1}};
+        std::memcpy(writers[index].callers, callers, sizeof(callers));
         ++g_writer_count[slot];
     }
-    if (w[i].count[g_run]++ == 0) w[i].first_tick[g_run] = g_tick;
+    if (writers[index].count[g_run]++ == 0) writers[index].first_tick[g_run] = g_tick;
 }
 
-LONG CALLBACK Handler(EXCEPTION_POINTERS* ep) {
-    if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
+auto CALLBACK Handler(EXCEPTION_POINTERS* exception) -> LONG {
+    if (exception->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
     if (!g_active || GetCurrentThreadId() != g_thread) return EXCEPTION_CONTINUE_SEARCH;
-    CONTEXT* ctx = ep->ContextRecord;
+    CONTEXT* ctx = exception->ContextRecord;
     DWORD hits = ctx->Dr6 & 0xF;
     if (!hits) return EXCEPTION_CONTINUE_SEARCH;
     for (int i = 0; i < kSlots; ++i)
@@ -62,15 +62,15 @@ LONG CALLBACK Handler(EXCEPTION_POINTERS* ep) {
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
-bool SetDebugRegisters(const std::vector<WatchTarget>& targets) {
+auto SetDebugRegisters(const std::vector<WatchTarget>& targets) -> bool {
     CONTEXT ctx = {};
     ctx.ContextFlags = CONTEXT_DEBUG_REGISTERS;
     if (!GetThreadContext(GetCurrentThread(), &ctx)) return false;
-    DWORD* dr[kSlots] = {&ctx.Dr0, &ctx.Dr1, &ctx.Dr2, &ctx.Dr3};
+    DWORD* debug_registers[kSlots] = {&ctx.Dr0, &ctx.Dr1, &ctx.Dr2, &ctx.Dr3};
     ctx.Dr6 = 0;
     ctx.Dr7 = 0;
     for (size_t i = 0; i < kSlots; ++i) {
-        *dr[i] = i < targets.size() ? DWORD(targets[i].addr & ~3u) : 0;
+        *debug_registers[i] = i < targets.size() ? DWORD(targets[i].addr & ~3u) : 0;
         // Local enable, break on writes (01), length 4 bytes (11).
         if (i < targets.size()) ctx.Dr7 |= (1u << (i * 2)) | (0xDu << (16 + i * 4));
     }
@@ -83,7 +83,7 @@ bool SetDebugRegisters(const std::vector<WatchTarget>& targets) {
 
 }  // namespace
 
-bool WatchInit() { return AddVectoredExceptionHandler(1, Handler) != nullptr; }
+auto WatchInit() -> bool { return AddVectoredExceptionHandler(1, Handler) != nullptr; }
 
 void WatchStart(const std::vector<WatchTarget>& targets) {
     g_targets = targets;
@@ -112,14 +112,14 @@ void WatchStopAndReport() {
     g_run = -1;
     SetDebugRegisters({});
     g_active = false;
-    for (size_t s = 0; s < g_targets.size(); ++s) {
-        Log("SYNCTEST: writers of %s (first run / replay):", g_targets[s].name.c_str());
-        if (!g_writer_count[s]) Log("    nobody wrote to it");
-        for (int i = 0; i < g_writer_count[s]; ++i) {
-            const Writer& w = g_writers[s][i];
+    for (size_t slot = 0; slot < g_targets.size(); ++slot) {
+        Log("SYNCTEST: writers of %s (first run / replay):", g_targets[slot].name.c_str());
+        if (!g_writer_count[slot]) Log("    nobody wrote to it");
+        for (int i = 0; i < g_writer_count[slot]; ++i) {
+            const Writer& writer = g_writers[slot][i];
             Log("    %s tick, before %#x: %d / %d times, first on tick %d / %d, from %s",
-                w.inside ? "inside " : "outside", w.eip, w.count[0], w.count[1], w.first_tick[0],
-                w.first_tick[1], StackText(w.callers).c_str());
+                writer.inside ? "inside " : "outside", writer.eip, writer.count[0], writer.count[1],
+                writer.first_tick[0], writer.first_tick[1], StackText(writer.callers).c_str());
         }
     }
     if (g_dropped) Log("    (%d writes from further places not listed)", g_dropped);

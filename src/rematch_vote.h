@@ -41,19 +41,19 @@ public:
         else if (they_want_) Finish(Result::kRematch, Message::kGo);
     }
 
-    void Receive(Message m, uint32_t now) {
+    void Receive(Message message, uint32_t now) {
         if (result_ != Result::kOpen) return;
-        if (m == Message::kHello) {
+        if (message == Message::kHello) {
             their_start_ = now;
         } else if (decider_) {
-            if (m == Message::kNo) Finish(Result::kEnd, Message::kEnd), they_refused_ = true;
-            if (m != Message::kYes) return;
+            if (message == Message::kNo) Finish(Result::kEnd, Message::kEnd), they_refused_ = true;
+            if (message != Message::kYes) return;
             they_want_ = true;
             if (answered_) Finish(Result::kRematch, Message::kGo);
         } else {
             // "Go" can only be the answer to our own "yes".
-            if (m == Message::kGo && answered_) result_ = Result::kRematch;
-            if (m == Message::kEnd) result_ = Result::kEnd, they_refused_ = true;
+            if (message == Message::kGo && answered_) result_ = Result::kRematch;
+            if (message == Message::kEnd) result_ = Result::kEnd, they_refused_ = true;
         }
     }
 
@@ -64,20 +64,20 @@ public:
             Finish(Result::kEnd, decider_ ? Message::kEnd : Message::kNo), they_refused_ = true;
     }
 
-    bool MayAnswer(uint32_t now) const { return now - opened_ >= kNoAnswerMs; }
-    Result GetResult() const { return result_; }
-    bool Answered() const { return answered_; }
-    bool TheyWant() const { return they_want_; }        // only the decider knows before the end
-    bool TheyRefused() const { return they_refused_; }  // or didn't answer in time
-    uint32_t MsLeft(uint32_t now) const { return kAnswerMs - std::min(now - opened_, kAnswerMs); }
+    auto MayAnswer(uint32_t now) const -> bool { return now - opened_ >= kNoAnswerMs; }
+    auto GetResult() const -> Result { return result_; }
+    auto Answered() const -> bool { return answered_; }
+    auto TheyWant() const -> bool { return they_want_; }        // only the decider knows before the end
+    auto TheyRefused() const -> bool { return they_refused_; }  // or didn't answer in time
+    auto MsLeft(uint32_t now) const -> uint32_t { return kAnswerMs - std::min(now - opened_, kAnswerMs); }
     // The same for the other player, as far as we know.
-    uint32_t TheirMsLeft(uint32_t now) const { return kAnswerMs - std::min(now - their_start_, kAnswerMs); }
-    std::vector<Message> TakeMessages() { return std::exchange(send_, {}); }
+    auto TheirMsLeft(uint32_t now) const -> uint32_t { return kAnswerMs - std::min(now - their_start_, kAnswerMs); }
+    auto TakeMessages() -> std::vector<Message> { return std::exchange(send_, {}); }
 
 private:
-    void Finish(Result r, Message m) {
-        result_ = r;
-        send_.push_back(m);
+    void Finish(Result result, Message message) {
+        result_ = result;
+        send_.push_back(message);
     }
 
     bool decider_, answered_ = false, they_want_ = false, they_refused_ = false;

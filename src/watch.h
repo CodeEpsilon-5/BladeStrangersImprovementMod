@@ -12,7 +12,7 @@ struct WatchTarget {
     std::string name;
 };
 
-bool WatchInit();
+auto WatchInit() -> bool;
 void WatchStart(const std::vector<WatchTarget>& targets);  // call on the game thread
 void WatchRun(int run);  // 0 = first run, 1 = replay, -1 = ignore writes (while loading)
 void WatchTick(int tick, bool inside);

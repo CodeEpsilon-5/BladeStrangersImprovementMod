@@ -11,24 +11,24 @@ namespace bsr {
 // the table is full, no character speaks again until the game is restarted.
 
 // The sound data that is playing now. Call with the sound lock held.
-std::vector<uintptr_t> PlayingSounds();
+auto PlayingSounds() -> std::vector<uintptr_t>;
 
 // Right after a load wrote memory: makes the counts match the voices that really play.
 // `at_save` is PlayingSounds() from the save. Returns the objects it changed. Call with the
 // sound lock and the sound data lock held.
-std::vector<uintptr_t> FixPlayCounts(const std::vector<uintptr_t>& at_save, bool (*restored)(uintptr_t));
+auto FixPlayCounts(const std::vector<uintptr_t>& at_save, bool (*restored)(uintptr_t)) -> std::vector<uintptr_t>;
 
 // Logs how full the table of voice lines is.
 void LogVoiceSlots();
 
 // The end of a round waits until the winner's line is over. That depends on real time and on
 // each player's sound settings, so with rollback the next round could start on a different tick
-// for each player, or for a replay. While `on`, it waits a fixed number of ticks instead.
+// for each player, or for a replay. While `enabled`, it waits a fixed number of ticks instead.
 struct LineWait {
     uint32_t start = 0, last = 0;  // ticks: the first and the latest question of this wait
 };
-bool LineWaitInit(uint32_t& (*tick_counter)());
-void FixedLineWait(bool on);
-LineWait& CurrentLineWait();  // belongs in every save
+auto LineWaitInit(uint32_t& (*tick_counter)()) -> bool;
+void FixedLineWait(bool enabled);
+auto CurrentLineWait() -> LineWait&;  // belongs in every save
 
 }  // namespace bsr

@@ -84,7 +84,9 @@ The log has no player names or Steam IDs. It does have times, details about your
 
 CONTRIBUTE
 
-Send patch files to bsim@codeepsilon5.moe by e-mail, or to @codeepsilon5 on Discord.
+Send patch files to bsim@codeepsilon5.moe by e-mail, or to @codeepsilon5 on Discord. By sending a
+patch, you agree that it comes under the same license as the mod, including the additional permission in
+LICENSE-EXCEPTION.txt.
 
 
 LICENSE

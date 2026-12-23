@@ -68,7 +68,8 @@ The tests in `tests/` run on Linux, outside the game. `spectators_test.sh` also 
 ## Contributing
 
 Send patch files, for example made with `git format-patch`, to `bsim@codeepsilon5.moe` by e-mail or to
-`@codeepsilon5` on Discord.
+`@codeepsilon5` on Discord. By sending a patch, you agree that it comes under the same license as the project:
+GPLv3 with the additional permission in [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt).
 
 ## License
 

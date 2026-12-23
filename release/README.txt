@@ -52,7 +52,8 @@ PLAY ONLINE
 
 WHAT HAS BEEN TESTED
 
-This version hasn't been played yet. Use version 0.4.8 for now, unless you want to help test this one.
+The page of each release says how it was tested:
+https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases
 
 Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
 (six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Makes the release files: the player download, its source and the debug symbols.
-# Usage: release/make_release.sh <output folder>. Stops if that already has this version.
+# Makes the release files: the player download, its source, the debug symbols and the release notes.
+# Usage: release/make_release.sh <output folder> [rc.<number>]. Stops if that already has this version.
+# With rc.1 and so on, they are the files of a release candidate. That only changes names and texts, not the DLLs.
 # The mod is built from the unpacked source package itself, without the network, so that the two match.
 # With the compiler from install_toolchain.sh, the same source always gives identical files.
 # Needs mingw-w64, cmake, ninja, git and zip.
@@ -13,8 +14,14 @@ mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
 VERSION=$(sed -n 's/.*kLoaderVersion = "\(.*\)";/\1/p' "$ROOT/src/loader_version.h")
 ROLLBACK=$(sed -n 's/.*kRollbackVersion = "\(.*\)";/\1/p' "$ROOT/src/rollback_version.h")
-# The tag is v$VERSION+v$ROLLBACK, but GitHub may rename files that have a "+" in their name.
-NAME=bsim-$VERSION-rollback-$ROLLBACK
+CANDIDATE=${2:-}
+case $CANDIDATE in
+    "" | rc.[1-9]*) ;;
+    *) echo "$CANDIDATE isn't like rc.1" >&2; exit 1 ;;
+esac
+TAG=v$VERSION+v$ROLLBACK${CANDIDATE:+-$CANDIDATE}
+# Without the "+" of the tag: GitHub renames files that have special characters in their name.
+NAME=bsim-$VERSION-rollback-$ROLLBACK${CANDIDATE:+-$CANDIDATE}
 if [ -e "$OUT/$NAME.zip" ] || [ -e "$OUT/$NAME-source.zip" ] || [ -e "$OUT/$NAME-symbols.zip" ]; then
     echo "$OUT already has files of $NAME" >&2
     exit 1
@@ -78,10 +85,26 @@ for dll in winmm.dll bsim/bsim_rollback.dll; do
 done
 cp LICENSE-EXCEPTION.txt LICENSES.txt release/bsrollback.ini "$DL/"
 cp LICENSE "$DL/LICENSE.txt"
-sed "s/@VERSION@/$VERSION/g; s/@ROLLBACK@/$ROLLBACK/g; s/@NAME@/$NAME/g" release/README.txt > "$DL/README.txt"
+fill_in() {
+    sed "s/@VERSION@/$VERSION/g; s/@ROLLBACK@/$ROLLBACK/g; s/@NAME@/$NAME/g; s/@TAG@/$TAG/g" "$1"
+}
+fill_in release/README.txt > "$DL/README.txt"
 # Notepad on older Windows versions needs CRLF.
 sed -i 's/\r*$/\r/' "$DL"/*.txt "$DL"/*.ini
 pack "$NAME"
 pack "$NAME-symbols"
 cd "$OUT" && sha256sum "$NAME.zip" "$NAME-source.zip" "$NAME-symbols.zip" > SHA256SUMS.txt
 cat SHA256SUMS.txt
+
+# The log of the mod has the same hashes, so they tell which release or candidate somebody played.
+hash_of() {
+    sha256sum "$DL/$1" | cut -d ' ' -f 1
+}
+cd "$SRC"
+fill_in release/NOTES.md |
+    sed "s/@WINMM_HASH@/$(hash_of winmm.dll)/; s/@ROLLBACK_HASH@/$(hash_of bsim/bsim_rollback.dll)/" |
+    if [ -n "$CANDIDATE" ]; then
+        sed '/^<!-- candidate/d; /^candidate -->/d'
+    else
+        sed '/^<!-- candidate/,/^candidate -->/d'
+    fi > "$OUT/NOTES.md"

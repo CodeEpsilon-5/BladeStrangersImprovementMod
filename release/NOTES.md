@@ -1,4 +1,10 @@
-# Blade Strangers Improvement Mod (BSIM) 0.5.0, rollback 0.5.0
+# Blade Strangers Improvement Mod (BSIM) @VERSION@, rollback @ROLLBACK@
+<!-- candidate
+
+**This is a release candidate, for testing.** If you just want to play, use the
+[latest release](https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases/latest). If you test this one,
+please send the logs of both players when something goes wrong. README.txt says how.
+candidate -->
 
 An unofficial mod for Blade Strangers on Steam.
 
@@ -18,12 +24,10 @@ New since 0.4.8:
 
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 
-**This version hasn't been played yet, so use
-[0.4.8](https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases/tag/v0.4.8) unless you want to help test
-it.** Version 0.4.8 was played online between a Windows PC and a Linux PC at a ping of about 95 ms: six rounds with
-rollback and two rematches, without a desync. After the last match, the game crashed on the Windows PC, which this
-version should fix. Slower PCs may stutter during rollbacks. AMD graphics, a ping of much more than 100 ms, ranked and
-the Steam Deck are untested. Expect problems, and see README.txt for how to report them.
+**This is an early version.** Version 0.4.8 was played online between a Windows PC and a Linux PC at a ping of about
+95 ms: six rounds with rollback and two rematches, without a desync. After the last match, the game crashed on the
+Windows PC, which this version should fix. Slower PCs may stutter during rollbacks. AMD graphics, a ping of much more
+than 100 ms, ranked and the Steam Deck are untested. Expect problems, and see README.txt for how to report them.
 
 Most of this project was made by AI. For safety and stability, you are encouraged to review the source and build
 the mod yourself.
@@ -33,13 +37,20 @@ Install: put everything from the zip next to `game.exe`, with the `bsim` folder.
 
 | File | What |
 |---|---|
-| `bsim-0.5.0-rollback-0.5.0.zip` | The mod. This is all you need to play |
-| `bsim-0.5.0-rollback-0.5.0-source.zip` | Its source code, with the libraries (GPLv3) |
-| `bsim-0.5.0-rollback-0.5.0-symbols.zip` | Debug symbols, only for reading crash logs |
+| `@NAME@.zip` | The mod. This is all you need to play |
+| `@NAME@-source.zip` | Its source code, with the libraries (GPLv3) |
+| `@NAME@-symbols.zip` | Debug symbols, only for reading crash logs |
+
+The log, `bsrollback.log`, starts with the SHA-256 of both DLLs:
+
+| DLL | SHA-256 |
+|---|---|
+| `winmm.dll` | `@WINMM_HASH@` |
+| `bsim_rollback.dll` | `@ROLLBACK_HASH@` |
 
 These files were built on GitHub from the tagged commit. To check that yours is one of them, with the
 [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify bsim-0.5.0-rollback-0.5.0.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.5.0+v0.5.0
+gh attestation verify @NAME@.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/@TAG@
 ```

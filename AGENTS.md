@@ -106,12 +106,18 @@ players with the mod in a lobby. Don't rename those: existing settings and older
 
 Only the maintainer makes releases. Don't push, tag or publish unless they ask for it.
 
-1. The versions are in `src/loader_version.h` and `src/rollback_version.h`. `release/NOTES.md` and the example in
-   `README.md` have to name the same ones.
-2. `release/README.txt` says what has been played and what hasn't. Never claim a test that nobody did.
-3. A tag like `v0.5.0+v0.5.1`, winmm.dll first and then the rollback, starts `.github/workflows/release.yml`. It builds
-   twice, stops if the files differ, signs them with a GitHub artifact attestation and makes a draft release. A person
-   publishes it.
+1. The versions are in `src/loader_version.h` and `src/rollback_version.h`. They don't say "rc": only the tag does.
+2. `release/NOTES.md` and `release/README.txt` say what has been played and what hasn't. Never claim a test that nobody
+   did. Candidates and the final release share these texts, so don't write anything that is only true for one of them.
+   What is only for candidates goes in the marked part of `NOTES.md`.
+3. Each version starts as a release candidate, with a tag like `v0.5.0+v0.5.1-rc.1`: winmm.dll first, then the rollback.
+   After a fix, the next one is `-rc.2`, with the same versions.
+4. When a candidate was played without problems, update the texts and tag the final release without the suffix:
+   `v0.5.0+v0.5.1`. Its DLLs have to be the same files as in the last candidate, so change nothing that ends up in them.
+
+Each tag starts `.github/workflows/release.yml`. It builds twice, stops if the files differ, checks them with
+`release/check_release.sh`, signs them with a GitHub artifact attestation and makes a draft release. For a candidate,
+the draft is marked as a pre-release. A person publishes it. After that, the tag can't be used again.
 
 The same source has to give identical files. `release/make_release.sh <folder>` makes them locally, so run it into two
 folders and compare them with `diff -r`. Don't put dates, paths or random values into the build. A new file or folder at

@@ -1,8 +1,8 @@
 # Builds the release files on GitHub, signs a record of which commit they came from, and makes a
 # draft release. Publishing the draft is up to a person.
 #
-# Runs for tags like v0.5.0+v0.5.0: the versions of winmm.dll and of the rollback. Started by hand on a
-# branch, it only builds and checks.
+# Runs for tags like v0.5.0+v0.5.0, the versions of winmm.dll and of the rollback, and v0.5.0+v0.5.0-rc.1 for a
+# release candidate. Started by hand on a branch, it only builds.
 name: Release
 
 on:
@@ -23,50 +23,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check that the tag and the release notes name this version
-        if: github.ref_type == 'tag'
-        run: |
-          loader=$(sed -n 's/.*kLoaderVersion = "\(.*\)";/\1/p' src/loader_version.h)
-          rollback=$(sed -n 's/.*kRollbackVersion = "\(.*\)";/\1/p' src/rollback_version.h)
-          test "$GITHUB_REF_NAME" = "v$loader+v$rollback"
-          grep -qF "bsim-$loader-rollback-$rollback.zip" release/NOTES.md
-          grep -qF "refs/tags/$GITHUB_REF_NAME" release/NOTES.md
-          grep -qF "refs/tags/$GITHUB_REF_NAME" README.md
       - name: Install the pinned compiler
         run: release/install_toolchain.sh
       - name: Build twice
         run: |
-          release/make_release.sh dist
-          release/make_release.sh "$RUNNER_TEMP/again"
+          candidate=
+          case $GITHUB_REF_NAME in *-rc.*) candidate=rc.${GITHUB_REF_NAME##*-rc.} ;; esac
+          release/make_release.sh dist "$candidate"
+          release/make_release.sh "$RUNNER_TEMP/again" "$candidate"
       - name: Check that both builds are identical
         run: diff -r dist "$RUNNER_TEMP/again"
-      - name: Check that a DLL whose version stayed the same is the same file as before
+      - name: Check the files against the tag and earlier releases
         if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: |
-          versions=${GITHUB_REF_NAME#v}
-          loader=${versions%%+v*}
-          rollback=${versions#*+v}
-          gh release list --exclude-drafts --limit 1000 --json tagName --jq '.[].tagName' > tags
-          mkdir new
-          unzip -j "dist/bsim-$loader-rollback-$rollback.zip" '*.dll' -d new
-          compare() {  # <DLL> <an earlier release with the same version of it, if any>
-              if [ -z "$2" ]; then echo "$1: new version"; return; fi
-              old=${2#v}
-              rm -rf old
-              gh release download "$2" --pattern "bsim-${old%%+v*}-rollback-${old#*+v}.zip" --dir old
-              unzip -j old/*.zip '*.dll' -d old
-              if ! cmp "old/$1" "new/$1"; then
-                  echo "::error::$1 isn't the same as in $2. Raise its version."
-                  exit 1
-              fi
-              echo "$1: the same as in $2"
-          }
-          compare winmm.dll "$(awk -v v="v$loader+v" 'index($0, v) == 1 { print; exit }' tags)"
-          compare bsim_rollback.dll "$(awk -v v="$rollback" '{ i = index($0, "+v") } i && substr($0, i + 2) == v { print; exit }' tags)"
-      - run: cp release/NOTES.md dist/
+        run: release/check_release.sh dist "$GITHUB_REF_NAME"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
@@ -93,8 +65,16 @@ jobs:
           versions=${GITHUB_REF_NAME#v}
           loader=${versions%%+v*}
           rollback=${versions#*+v}
-          echo "NAME=bsim-$loader-rollback-$rollback" >> "$GITHUB_ENV"
-          echo "TITLE=Blade Strangers Improvement Mod $loader, rollback $rollback" >> "$GITHUB_ENV"
+          title="Blade Strangers Improvement Mod $loader, rollback ${rollback%-rc.*}"
+          case $rollback in
+              *-rc.*) title="$title, release candidate ${rollback##*-rc.}"; prerelease=true ;;
+              *) prerelease=false ;;
+          esac
+          {
+              echo "NAME=bsim-$loader-rollback-$rollback"
+              echo "TITLE=$title"
+              echo "PRERELEASE=$prerelease"
+          } >> "$GITHUB_ENV"
       - name: Take out the DLLs, so that an installed copy can be checked too
         run: unzip -j "dist/$NAME.zip" '*.dll' -d dll
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -107,6 +87,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --prerelease="$PRERELEASE" \
             --title "$TITLE" --notes-file dist/NOTES.md \
             dist/*.zip dist/SHA256SUMS.txt

@@ -13,9 +13,10 @@ endorsed by the developers or the publisher of the game.
 [release/README.txt](release/README.txt) is the guide for players, with what has
 and hasn't been tested.
 
-**Version to use for now:**
-[0.4.8](https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases/tag/v0.4.8). The code here is already
-0.5.0, which splits the mod into two DLLs and hasn't been played yet.
+**To play, use the
+[latest release](https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases/latest).** The
+[other releases](https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases) include release candidates,
+which are for testing.
 
 **Most of this project was made by AI.** For safety and stability, you are encouraged to review the source and build the
 mod yourself. See [Build](#build). Releases are built on GitHub, and you can check that your download is one of them.
@@ -30,10 +31,10 @@ record of the exact file, the repository, the commit and the workflow that made 
 one, and so do the two DLLs in the player download.
 
 To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this in the
-folder with the file. Replace the versions with yours:
+folder with the file. Replace the file and the tag with yours:
 
 ```sh
-gh attestation verify bsim-0.5.0-rollback-0.5.0.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.5.0+v0.5.0
+gh attestation verify bsim-0.5.0-rollback-0.5.0-rc.1.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.5.0+v0.5.0-rc.1
 ```
 
 For a mod that is already installed, use `winmm.dll` or `bsim/bsim_rollback.dll` instead of the zip. If the check fails,
@@ -50,6 +51,8 @@ tagged commit or the source package:
 release/install_toolchain.sh
 release/make_release.sh dist
 ```
+
+For a release candidate, add its number: `release/make_release.sh dist rc.1`.
 
 `dist/SHA256SUMS.txt` should then be the same as the one in the release. Other compiler versions give a working mod,
 but not an identical file.

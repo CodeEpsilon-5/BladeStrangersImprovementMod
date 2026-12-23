@@ -1,4 +1,4 @@
-# Blade Strangers Improvement Mod (BSIM) 0.4.1
+# Blade Strangers Improvement Mod (BSIM) 0.4.4
 
 The first public version of this unofficial mod for Blade Strangers on Steam.
 
@@ -8,9 +8,10 @@ The first public version of this unofficial mod for Blade Strangers on Steam.
 - A menu (F1) for input delay, rollback limit and who in the lobby has the mod
 - Controllers keep working after you unplug them and plug them in again
 
-**This version has not been played in a real match yet.** The last test build that was had five rounds between
-three players, without a desync or a crash. Windows, AMD and Intel graphics, slower PCs, a ping of 100 ms or
-more, ranked and the Steam Deck are untested. Expect problems, and see README.txt for how to report them.
+**This is an early version.** Version 0.4.3 was played online between a Windows PC and a Linux PC: six rounds with
+rollback, without a desync or a crash. Since then only the rematch question has changed. Slower PCs may
+stutter during rollbacks: on that Windows PC, the slowest frame took 16.0 of the 16.7 ms it had. AMD graphics, a ping of
+100 ms or more, ranked and the Steam Deck are untested. Expect problems, and see README.txt for how to report them.
 
 Most of this project was made by AI. For safety and stability, you are encouraged to review the source and build
 the mod yourself.
@@ -20,13 +21,13 @@ Install: put `winmm.dll` and `bsrollback.ini` next to `game.exe`. On Linux, also
 
 | File | What |
 |---|---|
-| `bsim-0.4.1.zip` | The mod. This is all you need to play |
-| `bsim-0.4.1-source.zip` | Its source code, with the libraries (GPLv3) |
-| `bsim-0.4.1-symbols.zip` | Debug symbols, only for reading crash logs |
+| `bsim-0.4.4.zip` | The mod. This is all you need to play |
+| `bsim-0.4.4-source.zip` | Its source code, with the libraries (GPLv3) |
+| `bsim-0.4.4-symbols.zip` | Debug symbols, only for reading crash logs |
 
 These files were built on GitHub from the tagged commit. To check that yours is one of them, with the
 [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify bsim-0.4.1.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.1
+gh attestation verify bsim-0.4.4.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.4
 ```

@@ -15,6 +15,7 @@
 #include "freeze.h"
 #include "iat.h"
 #include "menu.h"
+#include "online.h"
 #include "rematch.h"
 #include "settings.h"
 #include "version.h"
@@ -136,7 +137,9 @@ void InitOnce(const char* when) {
 #if BSR_TESTS
     if (IniInt(L"general", L"log_input", 0)) InputLogInit();
 #endif
-    if (IniInt(L"general", L"state", 1)) StateInit(g_ini);
+    const bool ready = IniInt(L"general", L"state", 1) && StateInit(g_ini);
+    SetRollbackStart(ready ? RollbackStart::kReady : RollbackStart::kFailed);
+    if (!ready) Log("ROLLBACK IS NOT AVAILABLE: online matches use the game's own netcode");
 }
 
 // SteamStub decrypts .text after our DllMain has already run, so hooking there would patch

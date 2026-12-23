@@ -21,6 +21,7 @@
 #include "lobby.h"
 #include "log.h"
 #include "match_wins.h"
+#include "online.h"
 #include "online_round.h"
 #include "rematch.h"
 #include "settings.h"
@@ -222,15 +223,25 @@ void DrawNotes() {
     ImGui::End();
 }
 
-// Tells the player when someone with the mod shares a lobby with them.
+constexpr char kNoRollback[] = "Rollback couldn't start on this PC, so online matches use the game's own netcode.";
+
+// Tells the player when someone with the mod shares a lobby with them, and when rollback won't work.
 void NoticeModUsers() {
     static uint64_t lobby = 0;
     static std::set<uint64_t> known;
     const Lobby& l = CurrentLobby();
-    if (l.id != lobby) known.clear();
+    if (l.id != lobby) {
+        known.clear();
+        if (l.id && CurrentRollbackStart() == RollbackStart::kFailed) Notify("%s", kNoRollback);
+    }
     lobby = l.id;
     for (const LobbyPlayer& p : l.players) {
-        if (p.self || !p.protocol || !known.insert(p.id).second || !g_settings.notifications) continue;
+        if (p.self || !p.protocol || !known.insert(p.id).second) continue;
+        if (p.protocol == kProtocol && !p.rollback) {
+            Notify("%s has the Improvement Mod, but rollback couldn't start on their PC.", p.name.c_str());
+            continue;
+        }
+        if (!g_settings.notifications) continue;
         Notify(p.protocol == kProtocol ? "%s has the Improvement Mod." : "%s has a different version of the Improvement Mod.",
                p.name.c_str());
     }
@@ -259,7 +270,13 @@ void Checkbox(const char* label, std::atomic<bool>& value) {
 }
 
 void NetplayTab() {
-    ImGui::TextColored(kWarn, "Online rollback is new and still being tested.");
+    if (CurrentRollbackStart() == RollbackStart::kFailed) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::TextWrapped("%s Please send bsrollback.log to the mod's author.", kNoRollback);
+        ImGui::PopStyleColor();
+    } else {
+        ImGui::TextColored(kWarn, "Online rollback is new and still being tested.");
+    }
     ImGui::TextWrapped("It is used when both fighters have this version of the mod. Others in the room can watch, with or without it.");
     ImGui::Spacing();
     Checkbox("Use rollback online", g_settings.rollback_enabled);
@@ -292,6 +309,7 @@ void LobbyTab() {
         }
         ImGui::TableNextColumn();
         if (!p.protocol) ImGui::TextDisabled("No");
+        else if (p.protocol == kProtocol && !p.rollback) ImGui::TextColored(kWarn, "Yes, %s, without rollback", p.version.c_str());
         else if (p.protocol == kProtocol) ImGui::TextColored(kGood, "Yes, %s", p.version.c_str());
         else ImGui::TextColored(kWarn, "Different version, %s", p.version.c_str());
     }

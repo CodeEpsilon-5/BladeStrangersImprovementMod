@@ -15,11 +15,13 @@ int main() {
     std::mt19937 rng(1);
     auto pick = [&](size_t n) { return size_t(rng() % n); };
     constexpr uint32_t kPages = 40;
+    PageStore st;  // reused, as in the game: every round starts over with Reset
     for (int round = 0; round < 300; ++round) {
+        st.Reset();
+        CHECK(st.Saves() == 0 && st.PageCount() == 0);
         auto* mem = static_cast<uint8_t*>(std::aligned_alloc(kPageSize, 2 * kPages * kPageSize));
         for (size_t i = 0; i < 2 * kPages * kPageSize; ++i) mem[i] = uint8_t(rng());
         uintptr_t base[2] = {uintptr_t(mem), uintptr_t(mem) + kPages * kPageSize};
-        PageStore st;
         std::set<uint32_t> tracked;  // over both regions
         for (int r = 0; r < 2; ++r) CHECK(st.AddRegion(base[r], kPages) == size_t(r));
         for (uint32_t p = 0; p < 2 * kPages; ++p)

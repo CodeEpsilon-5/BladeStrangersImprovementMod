@@ -9,6 +9,11 @@ namespace bsr {
 // The game's netcode is delay-based: a tick runs only once every player's input for it is there.
 // It starts counting at a "synchronized start", which comes out on the same tick for everyone.
 bool OnlineInit();
+
+// Whether this copy can play with rollback at all. Set once, when the mod has started.
+enum class RollbackStart { kNotYet, kReady, kFailed };
+void SetRollbackStart(RollbackStart start);
+RollbackStart CurrentRollbackStart();
 bool OnlineSession();  // whether the game has an online session, so tests must not start
 
 }  // namespace bsr

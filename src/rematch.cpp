@@ -215,6 +215,8 @@ bool AskTick() {
     const uint32_t now = GetTickCount();
     if (uint32_t pressed = PressedButtons(false); !g_vote->Answered()) {
         if (pressed & (kLeft | kRight)) g_yes_selected = (pressed & kLeft) != 0;
+        // Only a new press counts, so a button held since before then does nothing.
+        if (!g_vote->MayAnswer(now)) pressed = 0;
         if (pressed & kCancel) g_vote->Answer(false);
         else if (pressed & kConfirm) g_vote->Answer(g_yes_selected);
     }

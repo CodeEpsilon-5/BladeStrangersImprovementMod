@@ -19,8 +19,8 @@ WHAT IT DOES
 - Adds a menu (F1) with the netplay settings, and shows who in your lobby has the mod.
 - Brings a controller back when you unplug it and plug it in again.
 
-The mod used to be called BSRollback. Its settings and log files still have that name, and it still works
-together with the last test builds (exp38 and newer).
+The mod used to be called BSRollback. Its settings and log files still have that name. Rollback and
+rematches need this version on both sides: they don't work together with versions before 0.4.3.
 
 
 INSTALL
@@ -48,19 +48,18 @@ PLAY ONLINE
 
 WHAT HAS BEEN TESTED
 
-The last build played by real people was a test build before this version: five rounds between three
-players, with others watching, without a desync or a crash.
+Version 0.4.3 was played online between a Windows PC with Intel graphics and a Linux PC with NVIDIA graphics:
+three matches in a row (six rounds) with rollback, at a ping of about 30 to 40 ms, without a desync or a
+crash. Before that, a test build was played by three people on Linux, with one of them watching each round.
 
-This version has NOT been played yet. New in it since then:
-- The mod's new name in the menu and the messages.
-- The new look of the score, ping and rollback on the screen.
-- The test tools are left out, so this exact winmm.dll is new.
+New in this version, and not played yet:
+- The rematch question ignores confirm and cancel for the first half second.
 
 Nobody has tested these with any version, as far as we know:
-- A PC confirmed to run Windows. The mod was developed on Linux with Proton.
 - The Steam Deck.
-- AMD or Intel graphics. All test logs are from NVIDIA graphics.
-- Slower PCs.
+- Rollback with AMD graphics.
+- Slower PCs. They may stutter during rollbacks: on the Windows PC above, the slowest frame took 16.0 ms, and
+  the game has 16.7 ms for each.
 - Connections with a ping of 100 ms or more.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.

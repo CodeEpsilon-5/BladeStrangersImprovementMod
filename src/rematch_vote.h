@@ -23,6 +23,8 @@ public:
     enum class Result { kOpen, kRematch, kEnd };
 
     static constexpr uint32_t kAnswerMs = 15000;  // to answer; no answer means no
+    // The question can appear while the player still presses buttons for the fight. Those don't answer it.
+    static constexpr uint32_t kNoAnswerMs = 500;
     // For the other side, from the moment its question is up (or ours, until we hear from it).
     static constexpr uint32_t kDeciderWaitMs = kAnswerMs + 5000, kGuestWaitMs = kDeciderWaitMs + 10000;
 
@@ -62,6 +64,7 @@ public:
             Finish(Result::kEnd, decider_ ? Message::kEnd : Message::kNo), they_refused_ = true;
     }
 
+    bool MayAnswer(uint32_t now) const { return now - opened_ >= kNoAnswerMs; }
     Result GetResult() const { return result_; }
     bool Answered() const { return answered_; }
     bool TheyWant() const { return they_want_; }        // only the decider knows before the end

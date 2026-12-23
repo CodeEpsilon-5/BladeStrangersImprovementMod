@@ -15,6 +15,7 @@
 #include "log.h"
 #include "network_memory.h"
 #include "settings.h"
+#include "shared_state.h"
 #include "sounds.h"
 #include "spectators.h"
 #include "state.h"

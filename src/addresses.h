@@ -13,6 +13,7 @@ constexpr uint8_t kOriginalEntryBytes[] = {0xE8, 0x39, 0x09, 0x00, 0x00};
 
 // RRandomXor32 (xorshift128). Two global instances; state is 4 dwords at +4..+0x10.
 constexpr uint32_t kRngA = 0x5E2428;        // pointer to it kept at kRngAPtr
+constexpr uint32_t kRngState = 4, kRngStateSize = 16;  // before it is the vtable, an address
 // Object table: 1024 object pointers (0 = free), then (+0x1000) the generation of each. A handle
 // is generation << 12 | (slot + 1); an object keeps its own at +4, its position at +0x5C.
 constexpr uint32_t kObjectTable = 0x5F1538;

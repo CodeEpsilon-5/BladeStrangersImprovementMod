@@ -31,10 +31,11 @@ No question while someone watches the match: their game would go on to the resul
 
 The vote is in src/rematch_vote.h: the copy with the lower Steam id decides, so the two can't disagree while the
 connection works. Messages are reliable, on P2P channel 72. No answer within 15 s means no.
+Confirm and cancel do nothing for the first half second, because the players may still be pressing buttons for the fight.
 
 ## Match wins (src/match_wins.cpp)
 
-"wins (matches)" above each player's health bar, for example "2 (3)" and "1 (3)", P1 on the left. Room and casual
+"wins (matches)" below the health bars, next to each player's round-win circles, for example "2 (3)" and "1 (3)", P1 on the left. Room and casual
 matches, for the fighters only; the other player needn't have the mod.
 
 - Each copy counts for itself, when a match is over (before 0x1B, with or without a rematch). A draw is a

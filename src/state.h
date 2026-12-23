@@ -64,6 +64,7 @@ void AllocateOutsideSaves(bool on);  // the same for the game's thread, for a mo
 void KeepBlocksLive(const std::vector<KeptBlock>& blocks);
 void LogOtherThreads();  // what they allocated and freed meanwhile
 
+// Returns whether everything that online rounds with rollback need is in place.
 bool StateInit(const wchar_t* ini);
 
 }  // namespace bsr

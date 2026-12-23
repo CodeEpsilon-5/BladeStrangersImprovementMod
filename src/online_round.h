@@ -44,6 +44,5 @@ void SendToPeer(uint64_t peer, uint32_t round_id, const void* data, uint32_t siz
 void ReceiveFromPeer(uint64_t peer);  // calls OnlineRoundPacket for each packet that has arrived
 void OnlineRoundPacket(uint32_t round_id, const void* data, uint32_t size);
 void OnlineRoundRefused(uint32_t round_id);  // the other side plays this round without rollback
-uint32_t FightChecksum();  // the parts of the fight that are equal on every PC
 
 }  // namespace bsr

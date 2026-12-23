@@ -5,7 +5,8 @@
 
 namespace bsr {
 
-// Who in the Steam lobby has this mod. Every copy of the mod puts "protocol:version" into its
+// Who in the Steam lobby has this mod. Every copy of the mod puts "protocol:version", and ":off"
+// after it if rollback couldn't start on that PC, into its
 // player's own lobby member data, which Steam shares with everyone in the lobby. Players
 // without the mod simply have no such entry. Uses the Steam API only, no game addresses.
 struct LobbyPlayer {
@@ -14,6 +15,7 @@ struct LobbyPlayer {
     bool self = false;
     int protocol = 0;     // 0 = doesn't have the mod
     std::string version;  // of the mod
+    bool rollback = true; // false if it couldn't start on their PC
 };
 struct Lobby {
     uint64_t id = 0;  // 0 = not in a lobby

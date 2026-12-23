@@ -58,6 +58,7 @@ add_library(bsrollback SHARED
     src/lobby.cpp
     src/online.cpp
     src/online_round.cpp
+    src/shared_state.cpp
     src/network_memory.cpp
     src/match_session.cpp
     src/spectators.cpp

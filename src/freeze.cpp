@@ -10,13 +10,17 @@
 #include <cstring>
 
 #include "addresses.h"
+#include "lock.h"
 #include "log.h"
+#include "online.h"
 
 namespace bsr {
 namespace {
 
 constexpr DWORD kStalledMs = 5000;  // loading screens keep drawing, so this is not one of them
 constexpr DWORD kPollMs = 500;
+constexpr DWORD kHitchMs = 80;
+constexpr int kMostHitches = 200;
 
 volatile LONG g_frames = 0;
 DWORD g_game_thread = 0;
@@ -80,9 +84,8 @@ void LogLock(uint32_t a) {
     CRITICAL_SECTION c;
     std::memcpy(&c, reinterpret_cast<const void*>(uintptr_t(a)), sizeof(c));
     DWORD owner = DWORD(uintptr_t(c.OwningThread));
-    if (c.LockCount < 0 || c.LockCount > 1000 || c.RecursionCount < 1 || c.RecursionCount > 1000 || !owner ||
-        owner == g_snapshot.id || c.SpinCount > 0x0FFFFFFF)
-        return;
+    static const LockStyle style = ThisLockStyle();
+    if (!IsHeldLock(FieldsOf(c), style) || owner == g_snapshot.id || c.SpinCount > 0x0FFFFFFF) return;
     HANDLE t = OpenThread(THREAD_QUERY_INFORMATION, FALSE, owner);
     if (!t) return;  // not a thread, so not a lock
     CloseHandle(t);
@@ -233,6 +236,16 @@ uint32_t __fastcall RoomTickHook(void* self, void* edx) {
 void FreezeFrame() {
     if (!g_game_thread) g_game_thread = GetCurrentThreadId();
     InterlockedIncrement(&g_frames);
+
+    // Short stalls while playing online, to find the ones players notice.
+    static DWORD last = 0;
+    static int logged = 0;
+    const DWORD now = GetTickCount(), gap = now - last;
+    if (last && gap >= kHitchMs && gap < kStalledMs && logged < kMostHitches && OnlineSession()) {
+        ++logged;
+        Log("hitch: %lu ms between two frames", gap);
+    }
+    last = now;
 }
 
 bool FreezeInit(bool hook_room) {

@@ -4,6 +4,7 @@
 
 #include <MinHook.h>
 
+#include <atomic>
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include "match_session.h"
 #include "online_round.h"
 #include "settings.h"
+#include "shared_state.h"
 #include "spectators.h"
 #include "state.h"
 #include "version.h"
@@ -94,6 +96,7 @@ struct RoundHeader {
 };
 constexpr uint32_t kRoundMagic = 0x52535200u + uint32_t(kProtocol);
 constexpr uint32_t kMaxPacket = 1200;  // the most an unreliable packet can hold
+std::atomic<RollbackStart> g_start = RollbackStart::kNotYet;
 bool g_refusing = false;               // this round stays with the game's own netcode
 
 struct Stats {
@@ -104,27 +107,9 @@ struct Stats {
     uint16_t delay_min = 0xFFFF, delay_max = 0;
 } g_stats;
 
-uint32_t Hash(uint32_t h, const void* data, size_t bytes) {
-    auto* p = static_cast<const uint8_t*>(data);
-    for (size_t i = 0; i < bytes; ++i) h = (h ^ p[i]) * 16777619u;
-    return h;
-}
-
 State Sample() {
-    State s = {g_tick, 2166136261u, 2166136261u, 2166136261u};
-    s.rng = Hash(s.rng, reinterpret_cast<void*>(Rva(addr::kRngB)), 20);
-    if (uint32_t mode = Read32(Rva(addr::kBattleModePtr)))
-        s.round = Hash(s.round, reinterpret_cast<void*>(uintptr_t(mode) + addr::kBattleRound), 12);
-    auto* table = reinterpret_cast<const uint32_t*>(Rva(addr::kObjectTable));
-    for (uint32_t i = 0; i < addr::kObjectSlots; ++i) {
-        if (!table[i]) continue;
-        // Not its slot or handle: they depend on what this copy of the game has shown before, for
-        // example someone else's match. So the order can't matter either.
-        uint32_t cls = ToRva(Read32(table[i]));
-        uint32_t object = Hash(2166136261u, &cls, 4);
-        s.objects += Hash(object, reinterpret_cast<void*>(uintptr_t(table[i]) + addr::kObjectPosition), 12);
-    }
-    return s;
+    const SharedState s = ReadSharedState();
+    return {g_tick, s.rng, s.round, s.objects};
 }
 
 // The player we fight against, if they have the same version of the protocol, or 0. Others in the
@@ -135,6 +120,13 @@ uint64_t Peer() {
     for (auto& p : CurrentLobby().players)
         if (opponent && !p.self && p.id == opponent && p.protocol == kProtocol) return opponent;
     return 0;
+}
+
+bool PeerCanRollBack() {
+    const uint64_t peer = Peer();
+    for (auto& p : CurrentLobby().players)
+        if (p.id == peer) return p.rollback;
+    return false;
 }
 
 void SendRound(uint64_t peer, const RoundHeader& header, const void* data, uint32_t size) {
@@ -260,6 +252,7 @@ const char* WhyNot(uintptr_t n, int player) {
     if (!g_settings.rollback_enabled) return "rollback is switched off in the settings";
     if (player != 0 && player != 1) return "we aren't one of the fighters";
     if (!Peer()) return "the other player doesn't have this version of the mod";
+    if (!PeerCanRollBack()) return "rollback couldn't start on the other player's PC";
     if (!Connect()) return "no Steam networking";
     if (Read8(n + addr::kNetEnding) || Read8(n + addr::kNetDelayChange) || Read32(common + addr::kNetRequest))
         return "the game's netcode is busy";
@@ -270,8 +263,7 @@ void TryRound(uintptr_t n) {
     if (Read8(n + addr::kNetEnding) || BattleState() < kFirstRollbackState) return;
     g_round_tried = true;
     int player = int(reinterpret_cast<uint32_t(__fastcall*)(uintptr_t)>(Rva(addr::kNetLocalPlayer))(Read32(n + 4)) & 0xFF);
-    State s = Sample();
-    uint32_t id = Hash(Hash(s.rng, &s.round, 4), &g_tick, 4);
+    const uint32_t id = RoundId(ReadSharedState(), g_tick);
     const char* why = WhyNot(n, player);
     Log("online: round %08x: %s (tick %u, match state %#x, we are player %d, session state %u)", id,
         why ? why : "switching to rollback", g_tick, BattleState(), player + 1, Read32(Read32(n) + addr::kNetState));
@@ -344,6 +336,9 @@ uint8_t __cdecl SessionTickHook() {
 
 }  // namespace
 
+void SetRollbackStart(RollbackStart start) { g_start = start; }
+RollbackStart CurrentRollbackStart() { return g_start; }
+
 bool OnlineInit() {
     void* target = reinterpret_cast<void*>(Rva(addr::kSessionTick));
     MH_STATUS s = MH_CreateHook(target, reinterpret_cast<void*>(&SessionTickHook),
@@ -358,22 +353,6 @@ void SendToPeer(uint64_t peer, uint32_t round_id, const void* data, uint32_t siz
 }
 
 void ReceiveFromPeer(uint64_t peer) { Receive(peer); }
-
-uint32_t FightChecksum() {
-    uint32_t h = Hash(2166136261u, reinterpret_cast<void*>(Rva(addr::kRngB)), 20);
-    if (uint32_t mode = Read32(Rva(addr::kBattleModePtr)))
-        h = Hash(h, reinterpret_cast<void*>(uintptr_t(mode) + addr::kBattleRound), 12);
-    const uint32_t app = Read32(Rva(addr::kGameAppPtr)), battle = app ? Read32(app + addr::kAppBattle) : 0;
-    for (uint32_t p = 0; battle && p < 2; ++p) {
-        uint32_t slot = Read32(battle + addr::kBattlePlayerSize * p + addr::kBattlePlayerFighter) & 0xFFF;
-        if (!slot || slot > addr::kObjectSlots) continue;
-        uintptr_t fighter = Read32(Rva(addr::kObjectTable) + 4 * (slot - 1));
-        if (!fighter) continue;
-        h = Hash(h, reinterpret_cast<void*>(fighter + addr::kObjectPosition), 12);
-        h = Hash(h, reinterpret_cast<void*>(fighter + addr::kFighterGauges), 10);
-    }
-    return h;
-}
 
 bool OnlineSession() {
     uint32_t n = Read32(Rva(addr::kNetPtr));

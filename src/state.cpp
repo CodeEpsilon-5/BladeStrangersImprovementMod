@@ -21,6 +21,7 @@
 #include "online.h"
 #include "online_round.h"
 #include "inputs.h"
+#include "lock.h"
 #include "log.h"
 #include "page_store.h"
 #include "rtti.h"
@@ -160,17 +161,12 @@ void WINAPI HookDeleteCs(LPCRITICAL_SECTION cs) {
 
 // Whether these bytes are really a lock that lives at `addr`. The table alone isn't proof:
 // an object can be freed without deleting its lock, and its memory then holds other data.
+LockStyle g_lock_style = LockStyle::kCountsUp;
 bool LooksLikeLock(const CRITICAL_SECTION& c, uintptr_t addr) {
     uintptr_t dbg = reinterpret_cast<uintptr_t>(c.DebugInfo);
-    uintptr_t owner = reinterpret_cast<uintptr_t>(c.OwningThread);
     bool has_debug = dbg != 0 && dbg != uintptr_t(-1);
     if (has_debug && (!Readable(dbg, 8) || reinterpret_cast<const uint32_t*>(dbg)[1] != addr)) return false;
-    if (c.LockCount == -1) return c.RecursionCount == 0 && owner == 0;
-    if (c.LockCount < 0 || c.LockCount > 1000 || c.RecursionCount < 0 || c.RecursionCount > 1000 ||
-        owner > 0xFFFF)
-        return false;
-    if (c.RecursionCount > 0 && owner != 0) return true;
-    return dbg != 0;  // being taken or released right now
+    return IsLock(FieldsOf(c), g_lock_style);
 }
 
 void WINAPI HookEnter(LPCRITICAL_SECTION cs) {
@@ -1452,15 +1448,20 @@ bool StateInit(const wchar_t* ini) {
 
     {
         // Check our idea of what a lock looks like against this Windows/Wine version.
+        g_lock_style = ThisLockStyle();
         CRITICAL_SECTION test;
         InitializeCriticalSection(&test);
-        bool idle = LooksLikeLock(test, reinterpret_cast<uintptr_t>(&test));
+        auto check = [&] { return LooksLikeLock(test, reinterpret_cast<uintptr_t>(&test)); };
+        bool idle = check();
         EnterCriticalSection(&test);
-        bool held = LooksLikeLock(test, reinterpret_cast<uintptr_t>(&test));
+        const LockFields f = FieldsOf(test);
+        bool held = check();
         LeaveCriticalSection(&test);
-        Log("state: lock check: idle %d, held %d (both should be 1)", idle, held);
+        bool free = check();
+        Log("state: lock check: idle %d, held %d, free again %d (all should be 1); held is count %d, repeats %d, "
+            "thread %u, debug %#x", idle, held, free, int(f.count), int(f.recursion), unsigned(f.owner), unsigned(f.debug));
         DeleteCriticalSection(&test);
-        if (!idle || !held) return false;
+        if (!idle || !held || !free) return false;
     }
     g_tls_audio = TlsAlloc();
     if (!PatchIat(addr::kIatEnterCriticalSection, &HookEnter, &g_real_enter) ||
@@ -1481,7 +1482,7 @@ bool StateInit(const wchar_t* ini) {
               Hook(addr::kCrtAbort, &AbortHook, &g_orig_abort, "abort");
     if (!ok) return false;
     if (!InputsInit()) return false;
-    if (!OnlineInit()) Log("state: online play will not be watched");
+    const bool online = OnlineInit();
     if (!LineWaitInit(&TickCounter)) Log("state: the end of a round will not wait the same time in every replay");
     if (!SoundsInit(&TickCounter)) Log("state: sounds will restart after every load");
     if (!GraphicsInit()) Log("state: graphics may look wrong right after a load");
@@ -1489,7 +1490,7 @@ bool StateInit(const wchar_t* ini) {
     if (!RngTraceInit() || !WatchInit()) Log("state: the determinism test will report less detail");
 #endif
     Log("state: tick hooked, heap tracking starts at the first tick");
-    return true;
+    return online;
 }
 
 }  // namespace bsr

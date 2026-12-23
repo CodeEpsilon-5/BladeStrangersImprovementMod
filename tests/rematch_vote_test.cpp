@@ -11,6 +11,11 @@ using bsr::RematchVote;
 using Result = RematchVote::Result;
 
 int main() {
+    for (uint32_t now : {5000u, 0u - 100u}) {  // also when the clock wraps around
+        const RematchVote v(true, now);
+        if (v.MayAnswer(now) || v.MayAnswer(now + 499) || !v.MayAnswer(now + 500) || !v.MayAnswer(now + 14000))
+            return std::puts("FAILED: the time before an answer counts"), 1;
+    }
     std::mt19937 rng(1);
     auto in = [&](uint32_t lo, uint32_t hi) { return uint32_t(lo + rng() % (hi - lo + 1)); };
     int rematches = 0, ends = 0, dead = 0;

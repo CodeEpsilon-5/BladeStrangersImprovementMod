@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 
 #include "log.h"
+#include "online.h"
 #include "version.h"
 
 namespace bsr {
@@ -116,8 +118,10 @@ void ReadModEntry(const char* text, LobbyPlayer& p) {
     if (protocol <= 0 || protocol > 1000000 || *end != ':') return;
     p.protocol = static_cast<int>(protocol);
     // Another player wrote this: keep it short and plain.
-    for (const char* c = end + 1; *c && p.version.size() < 16; ++c)
+    const char* c = end + 1;
+    for (; *c && *c != ':' && p.version.size() < 16; ++c)
         if (*c > 32 && *c < 127) p.version += *c;
+    p.rollback = strcmp(c, ":off") != 0;
 }
 
 // Empty if we aren't in that lobby (any more): Steam doesn't tell us when the game leaves one.
@@ -142,13 +146,15 @@ Lobby Read(uint64_t id) {
     l.id = id;
     for (LobbyPlayer& p : l.players) {
         if (!p.self) continue;
-        if (p.protocol != kProtocol || p.version != kModVersion) {
+        const bool rollback = CurrentRollbackStart() != RollbackStart::kFailed;
+        if (p.protocol != kProtocol || p.version != kModVersion || p.rollback != rollback) {
             char mine[32];
-            snprintf(mine, sizeof(mine), "%d:%s", kProtocol, kModVersion);
+            snprintf(mine, sizeof(mine), "%d:%s%s", kProtocol, kModVersion, rollback ? "" : ":off");
             s.set_data(s.matchmaking, id, kKey, mine);
         }
         p.protocol = kProtocol;
         p.version = kModVersion;
+        p.rollback = rollback;
     }
     return l;
 }

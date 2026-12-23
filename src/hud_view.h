@@ -30,17 +30,21 @@ inline void DrawHudPill(ImDrawList* out, ImVec2 middle, float half_width, float 
                        color, half_height);
 }
 
-// "wins (matches)" above each player's health bar, P1 on the left. That is the free spot between
-// the portrait and the game's "CASUAL MATCH".
-inline void DrawMatchWins(ImDrawList* out, ImVec2 screen, const int wins[2], int matches) {
+// "wins (matches)" below the health bars, next to each player's round-win circles, P1 on the left.
+// It grows away from the circles. There is one circle for each round win a match takes; with more
+// than the usual two, the score makes room for them on the outside (assumed, never seen).
+inline void DrawMatchWins(ImDrawList* out, ImVec2 screen, const int wins[2], int matches, int circles = 2) {
     const GamePicture game(screen);
-    const float big = game.height * 0.036f, small = game.height * 0.027f, gap = game.height * 0.009f;
+    const float big = game.height * 0.029f, small = game.height * 0.022f, gap = game.height * 0.006f;
     const std::string played = "(" + std::to_string(matches) + ")";
+    const float end = 0.369f - 0.028f * float(std::clamp(circles, 2, 5) - 2);  // where the circles start
     for (int p = 0; p < 2; ++p) {
-        const ImVec2 middle = game.At(p ? 1 - 0.195f : 0.195f, 0.052f);
         const std::string won = std::to_string(wins[p]);
-        const float won_width = HudTextSize(won, big).x, half = (won_width + gap + HudTextSize(played, small).x) / 2;
-        DrawHudPill(out, middle, half + 2 * gap, big / 2 + gap / 2, IM_COL32(0, 0, 0, 170));
+        const float won_width = HudTextSize(won, big).x;
+        const float half = (won_width + gap + HudTextSize(played, small).x) / 2, pill = half + 2 * gap;
+        ImVec2 middle = game.At(p ? 1 - end : end, 0.182f);
+        middle.x += p ? pill : -pill;
+        DrawHudPill(out, middle, pill, big / 2 + gap / 2, IM_COL32(0, 0, 0, 170));
         DrawHudText(out, middle.x - half, middle.y, big, IM_COL32(255, 255, 255, 255), won);
         DrawHudText(out, middle.x - half + won_width + gap, middle.y, small, IM_COL32(205, 205, 210, 255), played);
     }

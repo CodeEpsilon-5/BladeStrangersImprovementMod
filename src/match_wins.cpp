@@ -12,7 +12,8 @@
 namespace bsr {
 namespace {
 
-constexpr uint32_t kGameType = 0x3C, kRoom = 0x0C, kCasual = 0x0D;  // LGameMode_battle, as in rematch.cpp
+// LGameMode_battle, as in rematch.cpp
+constexpr uint32_t kGameType = 0x3C, kRoom = 0x0C, kCasual = 0x0D, kWinsNeeded = 0x64;
 constexpr uint32_t kIntroState = 9;  // the first state of a round with a picture
 
 uint32_t Read32(uintptr_t a) { return *reinterpret_cast<const uint32_t*>(a); }
@@ -81,7 +82,9 @@ void MatchWinsDraw() {
     int wins[2];
     wins[me] = score->mine;
     wins[1 - me] = score->theirs;
-    DrawMatchWins(ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, wins, score->matches);
+    const uintptr_t battle = Read32(Rva(addr::kBattleModePtr));  // MatchWinsUpdate has checked it
+    DrawMatchWins(ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, wins, score->matches,
+                  int(Read32(battle + kWinsNeeded)));
 }
 
 }  // namespace bsr

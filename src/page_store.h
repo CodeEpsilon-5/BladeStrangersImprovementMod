@@ -23,7 +23,14 @@ constexpr uint32_t kPageSize = 4096;
 class PageStore {
 public:
     // Forgets everything, regions included.
-    void Reset() { *this = PageStore(); }
+    // Keeps its buffers: giving back and asking again for 200 MB takes longer than filling them.
+    void Reset() {
+        PageStore fresh;
+        fresh.chunks_ = std::move(chunks_);
+        fresh.spare_ = std::move(spare_);
+        for (Undo& u : undo_) fresh.spare_.push_back(std::move(u));
+        *this = std::move(fresh);
+    }
 
     // Regions are page aligned and don't overlap. Returns the region's index.
     size_t AddRegion(uintptr_t base, uint32_t pages) {
@@ -37,7 +44,8 @@ public:
         Region& r = regions_[region];
         if (page >= r.pages || r.slot[page] != kNone) return;
         uint32_t slot = uint32_t(pages_.size());
-        if (slot % kChunkPages == 0) chunks_.push_back(std::make_unique<uint8_t[]>(size_t(kChunkPages) * kPageSize));
+        if (slot / kChunkPages == chunks_.size())
+            chunks_.push_back(std::make_unique_for_overwrite<uint8_t[]>(size_t(kChunkPages) * kPageSize));
         r.slot[page] = slot;
         pages_.push_back({r.base + uintptr_t(page) * kPageSize, 0, 0});
         std::memcpy(Mirror(slot), reinterpret_cast<void*>(pages_[slot].addr), kPageSize);

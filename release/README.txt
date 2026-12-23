@@ -1,0 +1,86 @@
+BSRollback @VERSION@
+Rollback netcode for Blade Strangers (Steam version)
+
+An unofficial, free mod. It is not made or endorsed by the developers or the publisher of the game.
+This is an early version. Matches can still desync or crash. Please read "What has been tested" below.
+
+
+WHAT IT DOES
+
+- Plays online matches with rollback instead of the game's own netcode, if both fighters have the mod.
+  Against someone without the mod, the game's own netcode is used.
+- Lets both players choose a rematch after a room or casual match. No rematch is offered while someone watches.
+- Shows your score against the other player above the health bars, as "wins (matches)", and the ping and
+  rollback at the bottom of the screen.
+- Brings a controller back when you unplug it and plug it in again.
+
+
+INSTALL
+
+1. Close the game.
+2. In Steam, right-click Blade Strangers > Manage > Browse local files.
+3. Copy winmm.dll and bsrollback.ini into that folder, next to game.exe.
+4. Linux and Steam Deck only: right-click the game > Properties > General > Launch Options, and enter
+   WINEDLLOVERRIDES="winmm=n,b" %command%
+5. Start the game and press F1. The mod's menu should open.
+
+To update, replace winmm.dll. To uninstall, delete winmm.dll and bsrollback.ini, and clear the launch option.
+
+
+PLAY ONLINE
+
+- Both fighters need the mod, in compatible versions. The Lobby tab of the menu (F1) shows who has it.
+- Play in a room or a lobby as usual. Rollback starts by itself.
+- Input delay (Netplay tab): higher means fewer and shorter rollbacks, lower means a faster response.
+  It only affects your side, and you can change it during a match. The default is 2 frames.
+- Rollback limit: how many frames the game may go back, 7 at most. It applies from the next round.
+- "Use rollback online" turns the rollback off and on again from the next round.
+- Others in a room can watch.
+
+
+WHAT HAS BEEN TESTED
+
+The last build played by real people was a test build before this version: five rounds between three
+players, with others watching, without a desync or a crash.
+
+This version has NOT been played yet. New in it since then:
+- The new look of the score, ping and rollback on the screen.
+- The test tools are left out, so this exact winmm.dll is new.
+
+Nobody has tested these with any version, as far as we know:
+- A PC confirmed to run Windows. The mod was developed on Linux with Proton.
+- The Steam Deck.
+- AMD or Intel graphics. All test logs are from NVIDIA graphics.
+- Slower PCs.
+- Connections with a ping of 100 ms or more.
+- Ranked matches.
+- Playing against, or being watched by, someone without the mod.
+- Two spectators at the same time.
+
+Known problems:
+- With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
+  known.
+- A match followed by a rematch skips the result screen, so the game's own win and loss records
+  probably don't count it.
+- A saved replay only holds the last match of a series of rematches.
+
+
+REPORT A PROBLEM
+
+Close the game and copy bsrollback.log from the game's folder before you start the game again, because
+the next start overwrites it. If the game is stuck, wait 15 seconds before you close it, so the mod can
+write down where it is stuck. Send the logs of both players, if you can, and say what happened and when.
+The log has no player names or Steam IDs. It does have times, details about your system, and pings.
+
+
+LICENSE
+
+BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General
+Public License, version 3, as published by the Free Software Foundation. It comes with ABSOLUTELY NO
+WARRANTY. The license is in LICENSE.txt.
+
+The source code of this version is in bsrollback-@VERSION@-source.zip, which is offered in the same place
+as this download. If you pass the mod on, pass on the source as well, and keep LICENSE.txt and LICENSES.txt.
+
+winmm.dll contains GekkoNet, zpp::bits, MinHook, Dear ImGui and other libraries. Their notices and
+licenses are in LICENSES.txt.

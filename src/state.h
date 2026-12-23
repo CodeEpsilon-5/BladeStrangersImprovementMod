@@ -1,0 +1,69 @@
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+#include "copy_around.h"
+// Saves and restores the game's state: .data (all globals), the Main heap, the small blocks
+// of the Device Heap, and parts of WinMain's stack. See page_store.h for how many saves can
+// be kept cheaply, and docs/findings.md for what is left out and why.
+//
+// Save and load run at a tick boundary, inside the GameApp tick hook, so the game thread is
+// never in the middle of updating anything.
+//
+// Hotkeys (in game): F5 = save, F6 = load, F7 = determinism test (synctest.h), F4 = rollback
+// stress test (stress.h), F8 = log heap stats.
+
+namespace bsr {
+
+// For the crash logger: how the memory at `addr` differs from the last save, if it is part
+// of the saved memory. Only reads memory; logs nothing for addresses outside it.
+void LogDiffFromSave(const char* label, uint32_t addr);
+
+// Call these only from the game tick hook. SaveState adds a save and drops the oldest ones
+// until `keep` are left. LoadState goes back to the save `back` saves ago (0 = the newest)
+// and forgets the ones after it.
+void SaveState(size_t keep);
+// The same, but gives up and returns false if it would have to wait for the network thread.
+bool TrySaveState(size_t keep);
+double LastNetworkWaitMs();  // of the last save or load; part of LastSaveLoadMs
+bool LoadState(size_t back);
+void SetVerbose(bool on);  // whether every save and load is logged (and checked, with checks=1)
+double LastSaveLoadMs();
+// Where the last load spent its time.
+struct LoadParts {
+    double sounds = 0, find = 0, write = 0, graphics = 0;
+};
+// Finding changed pages, in the last save or load: the time to ask the system which pages were
+// written, how many it named, and (saves only) how many really changed.
+struct DirtyStats {
+    double ask_ms = 0;
+    size_t written = 0, changed = 0;
+};
+DirtyStats LastDirtyStats();
+LoadParts LastLoadParts();   // how long the last one took, without the checks
+double NowMs();
+// Every C++ object (by its vtable) in the saved Main heap.
+void ForEachSavedObject(const std::function<void(uintptr_t, const char* cls)>& f);
+// Whether saves include this address.
+bool InSavedMemory(uintptr_t addr);
+// Every allocated block of the Main heap up to 256 KB.
+void ForEachMainBlock(const std::function<void(uintptr_t, uint32_t size)>& f);
+
+void ForgetSaves();
+
+// For online rounds: memory that loads must leave alone, because other threads work with it.
+// Each belongs to an allocated block; if that block is freed, its memory is ordinary again.
+// While there are any, new engine memory of threads other than the game's comes from a heap
+// that isn't saved. An empty list turns both off.
+struct KeptBlock {
+    uintptr_t block;
+    std::vector<Range> parts;
+};
+void AllocateOutsideSaves(bool on);  // the same for the game's thread, for a moment
+void KeepBlocksLive(const std::vector<KeptBlock>& blocks);
+void LogOtherThreads();  // what they allocated and freed meanwhile
+
+bool StateInit(const wchar_t* ini);
+
+}  // namespace bsr

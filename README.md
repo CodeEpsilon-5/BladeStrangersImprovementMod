@@ -26,11 +26,10 @@ record of the exact file, the repository, the commit and the workflow that made 
 one, and so does the `winmm.dll` in the player download.
 
 To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this in the
-folder with the file. Replace `OWNER/REPOSITORY` with the names in this repository's address, and `0.4.5` with your
-version:
+folder with the file. Replace `0.4.5` with your version:
 
 ```sh
-gh attestation verify bsim-0.4.5.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.5
+gh attestation verify bsim-0.4.5.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.4.5
 ```
 
 For a mod that is already installed, use `winmm.dll` instead of the zip. If the check fails, the file isn't the one
@@ -103,8 +102,9 @@ if it asks you to:
 wsl --install -d Ubuntu-24.04
 ```
 
-Then open Ubuntu from the Start menu, get the source there (with `git clone`, in your Linux home folder) and follow
-the steps for Linux above. `explorer.exe build` opens the folder with the result in Windows.
+Then open Ubuntu from the Start menu, get the source there, in your Linux home folder, with
+`git clone https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod.git`, and follow the steps for Linux
+above. `explorer.exe build` opens the folder with the result in Windows.
 
 It should also build with the 32-bit GCC of [MSYS2](https://www.msys2.org) on Windows itself.
 [build.yml](.github/workflows/build.yml) does that on every push, so its latest run shows whether it works. A DLL built

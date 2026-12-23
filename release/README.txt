@@ -81,10 +81,10 @@ The log has no player names or Steam IDs. It does have times, details about your
 
 CHECK YOUR DOWNLOAD (OPTIONAL)
 
-The release files are built on GitHub from the public source. To check that yours is one of them, install the
-GitHub CLI (cli.github.com), sign in with "gh auth login", and run this in the folder with the zip, with the
-owner and name of the repository you got it from:
-gh attestation verify bsim-@VERSION@.zip -R OWNER/REPOSITORY
+The release files are built on GitHub from the public source, at
+https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod. To check that yours is one of them, install the
+GitHub CLI (cli.github.com), sign in with "gh auth login", and run this in the folder with the zip:
+gh attestation verify bsim-@VERSION@.zip -R CodeEpsilon-5/BladeStrangersImprovementMod
 
 
 CONTRIBUTE

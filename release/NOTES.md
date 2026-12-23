@@ -29,5 +29,5 @@ These files were built on GitHub from the tagged commit. To check that yours is 
 [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify bsim-0.4.5.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.5
+gh attestation verify bsim-0.4.5.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.4.5
 ```

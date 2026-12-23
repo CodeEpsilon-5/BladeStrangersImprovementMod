@@ -70,7 +70,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          sed "s#OWNER/REPOSITORY#$GITHUB_REPOSITORY#g" dist/NOTES.md > notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "Blade Strangers Improvement Mod ${GITHUB_REF_NAME#v}" --notes-file notes.md \
+            --title "Blade Strangers Improvement Mod ${GITHUB_REF_NAME#v}" --notes-file dist/NOTES.md \
             dist/*.zip dist/SHA256SUMS.txt

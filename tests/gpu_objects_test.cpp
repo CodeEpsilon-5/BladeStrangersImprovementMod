@@ -1,7 +1,7 @@
 // Random fights against a model: after any load, every object the restored state uses must
 // exist on the "GPU", and nothing may leak once only the newest save is left.
 #define __stdcall
-#include "../src/gpu_objects.h"
+#include "../src/extensions/rollback/gpu_objects.h"
 
 #include <cstdio>
 #include <cstdlib>

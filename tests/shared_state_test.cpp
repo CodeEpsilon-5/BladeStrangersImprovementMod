@@ -1,7 +1,7 @@
 // Two PCs in the same match, with the game and its heaps at different addresses. What the players
 // compare must be equal, and must notice every difference that matters. All other memory is noise that
 // differs between the two, so hashing anything that isn't shared fails.
-//   g++ -m32 -std=c++20 -Isrc tests/shared_state_test.cpp src/shared_state.cpp -o test && ./test
+//   g++ -m32 -std=c++20 -Isrc/shared -Isrc/extensions/rollback tests/shared_state_test.cpp src/extensions/rollback/shared_state.cpp -o test && ./test
 #include "shared_state.h"
 
 #include <cstdio>

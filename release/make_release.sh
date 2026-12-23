@@ -12,8 +12,8 @@ export SOURCE_DATE_EPOCH=0  # or strip writes the current time into the DLLs
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
-VERSION=$(sed -n 's/.*kLoaderVersion = "\(.*\)";/\1/p' "$ROOT/src/loader_version.h")
-ROLLBACK=$(sed -n 's/.*kRollbackVersion = "\(.*\)";/\1/p' "$ROOT/src/rollback_version.h")
+VERSION=$(sed -n 's/.*kLoaderVersion = "\(.*\)";/\1/p' "$ROOT/src/loader/loader_version.h")
+ROLLBACK=$(sed -n 's/.*kRollbackVersion = "\(.*\)";/\1/p' "$ROOT/src/extensions/rollback/rollback_version.h")
 CANDIDATE=${2:-}
 case $CANDIDATE in
     "" | rc.[1-9]*) ;;
@@ -46,7 +46,7 @@ cd "$ROOT"
 cp -r CMakeLists.txt LICENSE LICENSE-EXCEPTION.txt LICENSES.txt README.md AGENTS.md CLAUDE.md bsrollback.ini \
     .gitignore .clang-tidy .github cheat-table cmake release src tests "$SRC/"
 mkdir "$SRC/docs" "$SRC/tools"
-cp docs/rematch.md "$SRC/docs/"
+cp docs/rematch.md docs/extensions.md "$SRC/docs/"
 cp tools/gen_winmm_proxy.py tools/winmm_exports.txt tools/lint.py "$SRC/tools/"
 
 # The libraries at the pinned versions, only the parts that are built. In a source package they are

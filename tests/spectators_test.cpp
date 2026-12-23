@@ -1,4 +1,4 @@
-// Runs src/spectators.cpp against the game's own code for recorded rounds and for the stream to
+// Runs src/extensions/rollback/spectators.cpp against the game's own code for recorded rounds and for the stream to
 // spectators, taken from a decrypted game.exe (tools/unpack_steamstub31_x86.py). A fake fight
 // records inputs, gets rolled back all the time, and records other ones. Checks that the stream
 // ends up with exactly the inputs that count, and never sends one that could still change.
@@ -19,12 +19,12 @@
 #include <random>
 #include <vector>
 
-#include "../src/addresses.h"
-#include "../src/known_session.h"
-#include "../src/log.h"
-#include "../src/match_session.h"
-#include "../src/spectators.h"
-#include "../src/state.h"
+#include "../src/shared/addresses.h"
+#include "../src/loader/known_session.h"
+#include "../src/shared/log.h"
+#include "../src/shared/match_session.h"
+#include "../src/extensions/rollback/spectators.h"
+#include "../src/extensions/rollback/state.h"
 
 using namespace bsr;
 

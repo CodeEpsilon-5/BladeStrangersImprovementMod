@@ -1,5 +1,5 @@
 // Draws the score and the connection line without the game, to look at. Writes a PAM image (RGBA) to stdout.
-//   g++ -std=c++20 -Isrc -I$IMGUI tests/hud_preview.cpp $IMGUI/imgui{,_draw,_tables,_widgets}.cpp -o preview
+//   g++ -std=c++20 -Isrc/loader -I$IMGUI tests/hud_preview.cpp $IMGUI/imgui{,_draw,_tables,_widgets}.cpp -o preview
 //   ./preview WIDTH HEIGHT WINS1 WINS2 MATCHES PING ROLLBACK > hud.pam
 #include <cstdlib>
 

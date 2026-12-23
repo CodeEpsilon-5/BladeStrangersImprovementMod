@@ -44,68 +44,70 @@ option(BSR_TESTS "Build the test tools into the DLL" ON)
 # Used by tools/lint.py. It doesn't change a normal build.
 option(BSR_LINT "Stricter compiler warnings for the files in src/" OFF)
 
-# Two DLLs. winmm.dll loads the mod and has everything that also works without rollback. The rollback is an
-# extension in the bsim folder. src/bsim_extension.h is the link between them, and nothing else.
+# Two DLLs. winmm.dll (src/loader) loads the mod and has everything that also works without rollback. The rollback
+# (src/extensions/rollback) is an extension in the bsim folder. src/shared/bsim_extension.h is the link between them,
+# and nothing else. Files in src/shared can be in both.
 set(BOTH_SOURCES
-    src/log.cpp
-    src/match_session.cpp
-    src/rtti.cpp)
+    src/shared/log.cpp
+    src/shared/match_session.cpp
+    src/shared/rtti.cpp)
 
 add_library(bsrollback SHARED
     ${BOTH_SOURCES}
-    src/main.cpp
-    src/controllers.cpp
-    src/crash.cpp
-    src/early_start.cpp
-    src/extensions.cpp
-    src/freeze.cpp
-    src/game_tick.cpp
-    src/hook_minhook.cpp
-    src/late_messages.cpp
-    src/lobby.cpp
-    src/log_file.cpp
-    src/match_wins.cpp
-    src/menu.cpp
-    src/rematch.cpp
-    src/settings.cpp
+    src/loader/main.cpp
+    src/loader/controllers.cpp
+    src/loader/crash.cpp
+    src/loader/dll_hash.cpp
+    src/loader/early_start.cpp
+    src/loader/extensions.cpp
+    src/loader/freeze.cpp
+    src/loader/game_tick.cpp
+    src/loader/hook_minhook.cpp
+    src/loader/late_messages.cpp
+    src/loader/lobby.cpp
+    src/loader/log_file.cpp
+    src/loader/match_wins.cpp
+    src/loader/menu.cpp
+    src/loader/rematch.cpp
+    src/loader/settings.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
-    src/proxy/winmm_proxy.cpp
-    src/proxy/winmm.def)
+    src/loader/proxy/winmm_proxy.cpp
+    src/loader/proxy/winmm.def)
 add_library(bsim_rollback SHARED
     ${BOTH_SOURCES}
-    src/rollback_main.cpp
-    src/rollback_link.cpp
-    src/buttons.cpp
-    src/fight.cpp
-    src/graphics.cpp
-    src/inputs.cpp
-    src/network_memory.cpp
-    src/online.cpp
-    src/online_round.cpp
-    src/shared_state.cpp
-    src/sounds.cpp
-    src/spectators.cpp
-    src/state.cpp
-    src/textures.cpp
-    src/voices.cpp
-    src/watched_memory.cpp)
+    src/extensions/rollback/rollback_main.cpp
+    src/extensions/rollback/rollback_link.cpp
+    src/extensions/rollback/buttons.cpp
+    src/extensions/rollback/fight.cpp
+    src/extensions/rollback/graphics.cpp
+    src/extensions/rollback/inputs.cpp
+    src/extensions/rollback/network_memory.cpp
+    src/extensions/rollback/online.cpp
+    src/extensions/rollback/online_round.cpp
+    src/extensions/rollback/shared_state.cpp
+    src/extensions/rollback/sounds.cpp
+    src/extensions/rollback/spectators.cpp
+    src/extensions/rollback/state.cpp
+    src/extensions/rollback/textures.cpp
+    src/extensions/rollback/voices.cpp
+    src/extensions/rollback/watched_memory.cpp)
 if(BSR_TESTS)
     target_sources(bsrollback PRIVATE
-        src/input_log.cpp
-        src/probe.cpp)
+        src/loader/input_log.cpp
+        src/loader/probe.cpp)
     target_sources(bsim_rollback PRIVATE
-        src/netplay.cpp
-        src/rng_trace.cpp
-        src/stack.cpp
-        src/stress.cpp
-        src/synctest.cpp
-        src/watch.cpp)
+        src/extensions/rollback/netplay.cpp
+        src/extensions/rollback/rng_trace.cpp
+        src/extensions/rollback/stack.cpp
+        src/extensions/rollback/stress.cpp
+        src/extensions/rollback/synctest.cpp
+        src/extensions/rollback/watch.cpp)
 endif()
-target_link_libraries(bsrollback PRIVATE minhook opengl32 gdi32)
+target_link_libraries(bsrollback PRIVATE minhook opengl32 gdi32 bcrypt)
 target_link_libraries(bsim_rollback PRIVATE GekkoNet)
 target_include_directories(bsrollback PRIVATE ${imgui_SOURCE_DIR})
 target_compile_definitions(bsrollback PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
@@ -115,6 +117,8 @@ set_target_properties(bsrollback PROPERTIES OUTPUT_NAME winmm PREFIX "")
 set_target_properties(bsim_rollback PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim)
 
 foreach(dll bsrollback bsim_rollback)
+    # Not each other's folders, so that neither can include a header of the other by accident.
+    target_include_directories(${dll} PRIVATE src/shared)
     target_compile_definitions(${dll} PRIVATE BSR_TESTS=$<BOOL:${BSR_TESTS}>)
     target_compile_options(${dll} PRIVATE -Wall -fno-omit-frame-pointer)
     # No build time in the DLL, so that the same source always gives the same file.

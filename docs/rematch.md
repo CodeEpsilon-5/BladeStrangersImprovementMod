@@ -29,13 +29,13 @@ the next state +0x2C. Between two rounds the online session stays open and nothi
 
 No question while someone watches the match: their game would go on to the results. Others in the room don't matter.
 
-The vote is in src/rematch_vote.h: the copy with the lower Steam id decides, so the two can't disagree while the
+The vote is in src/loader/rematch_vote.h: the copy with the lower Steam id decides, so the two can't disagree while the
 connection works. Messages are reliable, on P2P channel 72. No answer within 15 s means no.
 Confirm and cancel do nothing for the first 0.75 seconds, because the players may still be pressing buttons for the fight.
 The two buttons are dark during that time.
 The bar shows the time left to answer. After answering, it shows the time that the other player has left.
 
-## Match wins (src/match_wins.cpp)
+## Match wins (src/loader/match_wins.cpp)
 
 "wins (matches)" below the health bars, next to each player's round-win circles, for example "2 (3)" and "1 (3)", P1 on the left. Room and casual
 matches, for the fighters only; the other player needn't have the mod.
@@ -46,7 +46,7 @@ matches, for the fighters only; the other player needn't have the mod.
   leaves the lobby, so both screens agree.
 - It only shows from state 9 on, the first with a picture. tests/hud_preview.cpp draws it without the game.
 - Below it, above the connection icon: the ping and the longest rollback of the last second, small. It shows whenever a
-  round is played with rollback, ranked included, and not between rounds. Both are drawn by src/hud_view.h.
+  round is played with rollback, ranked included, and not between rounds. Both are drawn by src/loader/hud_view.h.
 
 ## Still to check in the game
 

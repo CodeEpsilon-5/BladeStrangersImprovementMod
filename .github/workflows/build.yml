@@ -21,6 +21,8 @@ jobs:
       - run: release/install_toolchain.sh
       - run: cmake -G Ninja -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build
+      - name: Check that the example in the guide for extensions compiles
+        run: tests/extension_guide_test.sh
 
   # 32-bit GCC on Windows itself, from MSYS2. CMake and Ninja are already on GitHub's Windows machines.
   windows:

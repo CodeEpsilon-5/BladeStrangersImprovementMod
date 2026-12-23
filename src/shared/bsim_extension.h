@@ -7,9 +7,12 @@
 //   BsimInterface  returns kBsimInterface
 //   BsimLoad       starts it, and returns what it offers, or null if it can't run at all
 //
+// docs/extensions.md is the guide for authors. Change it in the same commit as this file.
+//
 // Raise kBsimInterface when extensions have to be changed or built again: then winmm.dll refuses the ones
-// made for another number. New fields at the end of a struct don't need that. Each struct starts with its
-// size, so check that before you use a field that an older winmm.dll doesn't have.
+// made for another number. New fields at the end of BsimCore or BsimExtension don't need that, because those
+// start with their size. Check it before you use a field that an older winmm.dll doesn't have. The other
+// structs have no size, so any change to them needs a new number.
 //
 // BsimLoad runs before the game has made its heaps, on the game's thread. The game's code is ready, but
 // nothing of the game exists yet. A loaded extension stays until the game closes.

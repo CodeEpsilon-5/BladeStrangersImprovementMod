@@ -12,12 +12,16 @@ layout, the build steps for each system and how to contribute. This file has wha
 - **Use descriptive names.** The only short ones allowed are what clang-tidy's `readability-identifier-length` accepts
   by default: `i`, `j`, `k` and `_` as loop counters, `e` for exceptions, and `n` as a parameter.
 - **Use trailing return types:** `auto Find(int id) -> Player*`. `void` functions stay as they are.
-- **Turn addresses into pointers only with `AsPointer` in `src/pointer.h`.** Game addresses are offsets from the start
-  of `game.exe`. They go in `src/addresses.h`, and `Rva()` turns them into real ones, because the game moves on each
-  start.
+- **Turn addresses into pointers only with `AsPointer` in `src/shared/pointer.h`.** Game addresses are offsets from the
+  start of `game.exe`. They go in `src/shared/addresses.h`, and `Rva()` turns them into real ones, because the game moves
+  on each start.
 - **Don't add anything from the game to the repository:** no part of `game.exe`, decrypted or not, and no assets.
-- **The two DLLs only know each other through `src/bsim_extension.h`.** A file belongs to one of them, or to both if it
-  keeps no state that they would have to share (`BOTH_SOURCES` in `CMakeLists.txt`).
+- **Put each file with the DLL it belongs to:** `src/loader/` for `winmm.dll`, `src/extensions/<name>/` for an extension.
+  They only know each other through `src/shared/bsim_extension.h` and never include each other's headers. A file goes in
+  `src/shared/` only if more than one DLL needs it, and it keeps no state that they would have to share.
+- **Keep [docs/extensions.md](docs/extensions.md) up to date.** It is the guide for authors of extensions. A change to
+  `bsim_extension.h`, or to how `winmm.dll` loads extensions or uses what they offer, updates it in the same commit.
+  That includes the table of what works now and what is only planned.
 - Keep changes small, and keep cleanups apart from changes in behavior.
 - Say what you tested and what you didn't. A successful build or test doesn't show that something works in the game.
 
@@ -39,10 +43,13 @@ The tests run on Linux, without the game. They need `g++`, and the ones with `-m
 
 ```sh
 tests/online_round_test.sh  # two simulated PCs play rounds over a bad connection; needs the build folder
+FOLDERS="-Isrc/shared -Isrc/loader -Isrc/extensions/rollback"
 for name in copy_around gpu_objects joystick_slots lobby_entry lock_state page_store rematch_vote sound_refs; do
-    g++ -std=c++20 -O1 -Isrc tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
+    g++ -std=c++20 -O1 $FOLDERS tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
 done
-g++ -m32 -std=c++20 -Isrc tests/shared_state_test.cpp src/shared_state.cpp -o /tmp/bsim_test && /tmp/bsim_test
+g++ -m32 -std=c++20 $FOLDERS tests/shared_state_test.cpp src/extensions/rollback/shared_state.cpp -o /tmp/bsim_test &&
+    /tmp/bsim_test
+tests/extension_guide_test.sh  # the example in docs/extensions.md still compiles; needs mingw-w64
 ```
 
 `tests/spectators_test.sh` and `tests/loader_test.sh` need a decrypted `game.exe`, which most people don't have. Say so
@@ -68,7 +75,8 @@ difference between the two is a desync.
 - The game has two random number generators. B (`kRngB`) decides the fight, and A is for effects and menus. Never draw
   from B for the mod's own use.
 - Never hash or send an address, because each PC has the game and its heaps somewhere else. The first 4 bytes of a C++
-  object with virtual functions are one. `src/shared_state.h` holds what the players compare, and its test checks this.
+  object with virtual functions are one. `src/extensions/rollback/shared_state.h` holds what the players compare, and
+  its test checks this.
 - A load turns back the game's memory, but not the mod's own variables, sounds that already play, objects on the
   graphics card, or memory that other threads use. `sounds.*`, `voices.*`, `graphics.*`, `textures.*` and
   `network_memory.*` deal with those.
@@ -83,11 +91,11 @@ There are five numbers. Raise only the ones that a change needs:
 
 | Number | Where | Raise it when |
 |---|---|---|
-| `kLoaderVersion` | `src/loader_version.h` | a release changes `winmm.dll` |
-| `kRollbackVersion` | `src/rollback_version.h` | a release changes `bsim_rollback.dll` |
-| `kBsimInterface` | `src/bsim_extension.h` | extensions have to be changed or built again. New fields at the end of a struct don't need it |
-| `kProtocol` | `src/rollback_version.h` | two players can't use rollback together any more |
-| `kRematchProtocol` | `src/loader_version.h` | the messages about rematches change |
+| `kLoaderVersion` | `src/loader/loader_version.h` | a release changes `winmm.dll` |
+| `kRollbackVersion` | `src/extensions/rollback/rollback_version.h` | a release changes `bsim_rollback.dll` |
+| `kBsimInterface` | `src/shared/bsim_extension.h` | extensions have to be changed or built again. New fields at the end of `BsimCore` or `BsimExtension` don't need it |
+| `kProtocol` | `src/extensions/rollback/rollback_version.h` | two players can't use rollback together any more |
+| `kRematchProtocol` | `src/loader/loader_version.h` | the messages about rematches change |
 
 A change to the compiler, the build options or a file in `BOTH_SOURCES` changes both DLLs, so raise both versions. The
 release workflow stops if a DLL changed but kept its version.
@@ -96,8 +104,8 @@ Two players can only use rollback together if `kProtocol` is the same for both. 
 change, also through an update of GekkoNet, or anything that changes how the fight plays out. That includes what goes
 into the round id and the checksum. Don't raise it for anything else, because it separates players who haven't updated.
 
-Up to 0.4.9 there was one number for rollback and rematches. `src/lobby_entry.h` says how both kinds of versions see
-each other, and `tests/lobby_entry_test.cpp` checks it.
+Up to 0.4.9 there was one number for rollback and rematches. `src/loader/lobby_entry.h` says how both kinds of versions
+see each other, and `tests/lobby_entry_test.cpp` checks it.
 
 `BSRollback`, the mod's old name, is still in the `bsr` names, the settings and log files, and the key that marks
 players with the mod in a lobby. Don't rename those: existing settings and older versions depend on them.
@@ -106,7 +114,8 @@ players with the mod in a lobby. Don't rename those: existing settings and older
 
 Only the maintainer makes releases. Don't push, tag or publish unless they ask for it.
 
-1. The versions are in `src/loader_version.h` and `src/rollback_version.h`. They don't say "rc": only the tag does.
+1. The versions are in `src/loader/loader_version.h` and `src/extensions/rollback/rollback_version.h`. They
+   don't say "rc": only the tag does.
 2. `release/NOTES.md` and `release/README.txt` say what has been played and what hasn't. Never claim a test that nobody
    did. Candidates and the final release share these texts, so don't write anything that is only true for one of them.
    What is only for candidates goes in the marked part of `NOTES.md`.

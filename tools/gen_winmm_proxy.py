@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generates src/proxy/winmm_proxy.cpp and src/proxy/winmm.def from winmm_exports.txt.
+Generates src/loader/proxy/winmm_proxy.cpp and src/loader/proxy/winmm.def from winmm_exports.txt.
 
 Blade Strangers' game.exe imports WINMM.dll, so a winmm.dll placed next to it is
 loaded instead of the system one (on Proton add WINEDLLOVERRIDES="winmm=n,b").
@@ -53,8 +53,8 @@ cpp += [
     "",
 ]
 cpp += [f"BSR_THUNK({i}, {n})" for i, n in enumerate(names)]
-(root / "src/proxy/winmm_proxy.cpp").write_text("\n".join(cpp) + "\n")
+(root / "src/loader/proxy/winmm_proxy.cpp").write_text("\n".join(cpp) + "\n")
 
 deff = ["LIBRARY winmm", "EXPORTS"] + [f"    {n}=bsr_winmm_{n}" for n in names]
-(root / "src/proxy/winmm.def").write_text("\n".join(deff) + "\n")
+(root / "src/loader/proxy/winmm.def").write_text("\n".join(deff) + "\n")
 print(f"generated {len(names)} winmm thunks")

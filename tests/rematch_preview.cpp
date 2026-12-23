@@ -1,5 +1,5 @@
 // Draws the rematch question without the game, to look at. Writes a PAM image (RGBA) to stdout.
-//   g++ -std=c++20 -Isrc -I$IMGUI tests/rematch_preview.cpp $IMGUI/imgui{,_draw,_tables,_widgets}.cpp -o preview
+//   g++ -std=c++20 -Isrc/loader -I$IMGUI tests/rematch_preview.cpp $IMGUI/imgui{,_draw,_tables,_widgets}.cpp -o preview
 //   ./preview WIDTH HEIGHT NAME ANSWERED MS_LEFT > rematch.pam
 #include <cstdint>
 #include <cstdlib>
@@ -17,7 +17,7 @@ int main(int argc, char** argv) {
     io.DisplaySize = {float(w), float(h)};
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     io.Fonts->AddFontDefaultVector();
-    // The style of src/menu.cpp.
+    // The style of src/loader/menu.cpp.
     ImGuiStyle& style = ImGui::GetStyle();
     ImGui::StyleColorsDark(&style);
     style.WindowRounding = style.FrameRounding = style.GrabRounding = 4;

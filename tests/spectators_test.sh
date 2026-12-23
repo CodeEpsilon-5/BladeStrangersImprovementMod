@@ -5,6 +5,6 @@ set -e
 GAME=$(realpath "$1"); shift
 cd "$(dirname "$0")/.."
 O=$(mktemp -d)
-g++ -m32 -std=c++20 -O1 -g -w -fpie -pie -Itests/stub tests/spectators_test.cpp src/spectators.cpp -o "$O/test"
+g++ -m32 -std=c++20 -O1 -g -w -fpie -pie -Itests/stub -Isrc/shared tests/spectators_test.cpp src/extensions/rollback/spectators.cpp -o "$O/test"
 "$O/test" "$GAME" "$@"
 rm -r "$O"

@@ -1,6 +1,6 @@
 // Compares CopyAround with a byte-by-byte reference on random holes.
 // Build and run: g++ -std=c++17 -fsanitize=address,undefined tests/copy_around_test.cpp -o /tmp/t && /tmp/t
-#include "../src/copy_around.h"
+#include "../src/extensions/rollback/copy_around.h"
 
 #include <cstdio>
 #include <random>

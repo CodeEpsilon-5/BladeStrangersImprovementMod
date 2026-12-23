@@ -14,6 +14,7 @@
 #include "log.h"
 #include "controllers.h"
 #include "crash.h"
+#include "dll_hash.h"
 #include "early_start.h"
 #include "extensions.h"
 #include "freeze.h"
@@ -30,7 +31,7 @@
 #include "probe.h"
 #endif
 
-auto LoadRealWinmm() -> bool;  // src/proxy/winmm_proxy.cpp
+auto LoadRealWinmm() -> bool;  // src/loader/proxy/winmm_proxy.cpp
 
 namespace bsr {
 namespace {
@@ -118,6 +119,7 @@ void LogSystem() {
 }
 
 volatile LONG g_init_started = 0;
+HMODULE g_winmm = nullptr;  // this DLL
 
 void InitOnce(const char* when) {
     if (InterlockedExchange(&g_init_started, 1)) return;
@@ -125,6 +127,7 @@ void InitOnce(const char* when) {
     LogInit(IniInt(L"general", L"console", 0) != 0);
     Log("Blade Strangers Improvement Mod %s%s loaded, extension interface %u. game.exe base %#x, hooks installed %s", kLoaderVersion,
         BSR_TESTS ? " (test build)" : "", kBsimInterface, (unsigned)GameBase(), when);
+    LogDllHash(g_winmm, "winmm.dll");
     LogSystem();
     CrashLogInit();
     if (MH_STATUS status = MH_Initialize(); status != MH_OK) {
@@ -194,6 +197,7 @@ auto WINAPI InitThread(void*) -> DWORD {
 auto WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) -> BOOL {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
+        bsr::g_winmm = inst;
         if (!LoadRealWinmm()) return FALSE;
         // Loader lock is held here: do the real work later.
         bsr::EarlyStartInit(&bsr::BeforeHeaps);

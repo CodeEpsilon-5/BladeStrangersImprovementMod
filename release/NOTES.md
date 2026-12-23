@@ -41,7 +41,7 @@ Install: put everything from the zip next to `game.exe`, with the `bsim` folder.
 | `@NAME@-source.zip` | Its source code, with the libraries (GPLv3) |
 | `@NAME@-symbols.zip` | Debug symbols, only for reading crash logs |
 
-The log, `bsrollback.log`, starts with the SHA-256 of both DLLs:
+The first lines of `bsrollback.log` have the SHA-256 of both DLLs, which shows the release that somebody played:
 
 | DLL | SHA-256 |
 |---|---|

@@ -1,4 +1,4 @@
-// One player's PC for online_round_test.cpp: the real src/online_round.cpp and a small fake game
+// One player's PC for online_round_test.cpp: the real src/extensions/rollback/online_round.cpp and a small fake game
 // behind it. Built twice, with -DWHO=0 -Dbsr=bsr_0 and -DWHO=1 -Dbsr=bsr_1.
 #include <sys/mman.h>
 
@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <deque>
 
-#include "../src/online_round.cpp"
+#include "../src/extensions/rollback/online_round.cpp"
 #include "online_round_sim.h"
 
 namespace {

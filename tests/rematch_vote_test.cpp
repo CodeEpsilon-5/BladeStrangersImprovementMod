@@ -1,6 +1,6 @@
 // Two copies vote over a line with random delays. They must always agree when nothing is lost.
 // Build and run: g++ -std=c++20 -fsanitize=address,undefined tests/rematch_vote_test.cpp -o /tmp/t && /tmp/t
-#include "../src/rematch_vote.h"
+#include "../src/loader/rematch_vote.h"
 
 #include <cstdio>
 #include <deque>

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "dll_hash.h"
 #include "hook.h"
 #include "loader_version.h"
 #include "lobby.h"
@@ -87,6 +88,7 @@ auto LoadRollback() -> RollbackState {
         Log("extensions: bsim\\bsim_rollback.dll could not be loaded (error %lu)", GetLastError());
         return RollbackState::kFailed;
     }
+    LogDllHash(dll, "bsim_rollback.dll");
     const auto interface_of = Export<BsimInterfaceFunction>(dll, "BsimInterface");
     const auto load = Export<BsimLoadFunction>(dll, "BsimLoad");
     if (interface_of == nullptr || load == nullptr) {

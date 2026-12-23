@@ -1,4 +1,4 @@
-#include "../src/joystick_slots.h"
+#include "../src/loader/joystick_slots.h"
 
 #include <cstdio>
 #include <cstdlib>

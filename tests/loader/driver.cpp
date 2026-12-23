@@ -11,7 +11,7 @@
 #include <cstring>
 #include <string>
 
-#include "../../src/addresses.h"
+#include "../../src/shared/addresses.h"
 
 namespace addr = bsr::addr;
 
@@ -142,7 +142,8 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     CHECK((GetWriteWatch(0, device_heap, 0x10000, pages, &count, &page_size) == 0) == rollback);
 
     if (name == "normal") CHECK(Logged("extensions: rollback") && Logged("network version 8, works") && !Logged("NOT AVAILABLE"));
-    else CHECK(Logged("ROLLBACK IS NOT AVAILABLE"));
+    else CHECK(Logged("ROLLBACK IS NOT AVAILABLE") == (name != "guide"));
+    if (name == "guide") CHECK(Logged("extensions: rollback 1.0.0, network version 0, works"));
     if (name == "missing") CHECK(Logged("is missing"));
     if (name == "newer") CHECK(Logged("was made for interface 1000"));
     if (name == "older") CHECK(Logged("was made for interface 0"));
@@ -154,6 +155,7 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     for (int i = 0; i < 100; ++i) reinterpret_cast<void(__fastcall*)(void*, void*)>(Game(addr::kAppTick))(app, nullptr);
     CHECK(g_ticks == 100 && g_tick_app == app);
     CHECK(Logged("heap tracking on") == rollback);
+    CHECK(Logged("example: 60 ticks") == (name == "guide") && !Logged("example: 61 ticks"));
 
     HWND window = Window();
     if (!window) {
@@ -169,8 +171,8 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     enter();
     Frames(80);
     printf("  bsim = \"%s\", bsrollback = \"%s\"\n", entry("bsim"), entry("bsrollback"));
-    CHECK(std::string(entry("bsrollback")) == (rollback ? "8:0.5.0" : "8:0.5.0:off"));
-    CHECK(std::string(entry("bsim")) == (rollback ? "loader=0.5.0 rematch=8 rollback=0.5.0/8" : "loader=0.5.0 rematch=8"));
+    if (name != "guide") CHECK(std::string(entry("bsrollback")) == (rollback ? "8:0.5.0" : "8:0.5.0:off"));
+    if (name != "guide") CHECK(std::string(entry("bsim")) == (rollback ? "loader=0.5.0 rematch=8 rollback=0.5.0/8" : "loader=0.5.0 rematch=8"));
     Picture(name + "-notes.ppm");
     PostMessageW(window, WM_KEYDOWN, VK_F1, 0);
     PostMessageW(window, WM_KEYUP, VK_F1, 0);

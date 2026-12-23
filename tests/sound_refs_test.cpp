@@ -1,5 +1,5 @@
 // Sounds that start and end between saves and loads: the counts must always match who refers to them.
-// g++ -std=c++20 -fsanitize=address,undefined -Isrc tests/sound_refs_test.cpp -o /tmp/t && /tmp/t
+// g++ -std=c++20 -fsanitize=address,undefined -Isrc/extensions/rollback tests/sound_refs_test.cpp -o /tmp/t && /tmp/t
 #include "sound_refs.h"
 
 #include <cstdio>

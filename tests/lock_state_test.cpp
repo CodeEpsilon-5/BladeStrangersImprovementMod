@@ -1,4 +1,4 @@
-// g++ -std=c++20 -Isrc tests/lock_state_test.cpp -o test && ./test
+// g++ -std=c++20 -Isrc/shared tests/lock_state_test.cpp -o test && ./test
 #include "lock_state.h"
 
 #include <cstdio>

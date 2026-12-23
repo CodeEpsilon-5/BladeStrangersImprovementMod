@@ -1,4 +1,4 @@
-// Plays rounds of a small fake game between two copies of src/online_round.cpp and the real
+// Plays rounds of a small fake game between two copies of src/extensions/rollback/online_round.cpp and the real
 // GekkoNet, over a simulated bad connection, and checks that both copies give control back on
 // the same tick in the same state. The clock is simulated too, so this takes a few seconds.
 // Run it on 64-bit Linux with tests/online_round_test.sh.

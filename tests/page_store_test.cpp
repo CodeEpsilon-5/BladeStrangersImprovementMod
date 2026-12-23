@@ -1,5 +1,5 @@
 // Compares PageStore with a plain "copy everything on every save" model, on random writes.
-// g++ -std=c++20 -g -O1 -fsanitize=address,undefined -Isrc tests/page_store_test.cpp && ./a.out
+// g++ -std=c++20 -g -O1 -fsanitize=address,undefined -Isrc/shared -Isrc/extensions/rollback tests/page_store_test.cpp && ./a.out
 #include "page_store.h"
 
 #include <cstdio>

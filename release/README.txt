@@ -1,5 +1,5 @@
-BSRollback @VERSION@
-Rollback netcode for Blade Strangers (Steam version)
+Blade Strangers Improvement Mod (BSIM) @VERSION@
+Rollback netcode, rematches and more for the Steam version of Blade Strangers
 By CodeEpsilon-5
 
 An unofficial, free mod. It is not made or endorsed by the developers or the publisher of the game.
@@ -16,7 +16,11 @@ WHAT IT DOES
 - Lets both players choose a rematch after a room or casual match. No rematch is offered while someone watches.
 - Shows your score against the other player above the health bars, as "wins (matches)", and the ping and
   rollback at the bottom of the screen.
+- Adds a menu (F1) with the netplay settings, and shows who in your lobby has the mod.
 - Brings a controller back when you unplug it and plug it in again.
+
+The mod used to be called BSRollback. Its settings and log files still have that name, and it still works
+together with the last test builds (exp38 and newer).
 
 
 INSTALL
@@ -48,6 +52,7 @@ The last build played by real people was a test build before this version: five 
 players, with others watching, without a desync or a crash.
 
 This version has NOT been played yet. New in it since then:
+- The mod's new name in the menu and the messages.
 - The new look of the score, ping and rollback on the screen.
 - The test tools are left out, so this exact winmm.dll is new.
 
@@ -86,12 +91,12 @@ LICENSE
 
 Copyright (C) 2026 CodeEpsilon-5
 
-BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General
+BSIM is free software: you can redistribute it and modify it under the terms of the GNU General
 Public License, version 3, as published by the Free Software Foundation. It comes with ABSOLUTELY NO
 WARRANTY. The license is in LICENSE.txt. LICENSE-EXCEPTION.txt adds a permission to combine the mod with
 Blade Strangers and share the result.
 
-The source code of this version is in bsrollback-@VERSION@-source.zip, which is offered in the same place
+The source code of this version is in bsim-@VERSION@-source.zip, which is offered in the same place
 as this download. If you pass the mod on, pass on the source as well, and keep the three
 license files.
 

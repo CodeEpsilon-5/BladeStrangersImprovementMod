@@ -1,4 +1,4 @@
-// BSRollback - rollback netcode mod for Blade Strangers (Steam, 32-bit).
+// Blade Strangers Improvement Mod (BSIM), for the Steam version (32-bit).
 // Copyright (C) 2026 CodeEpsilon-5. GNU General Public License version 3, see LICENSE.
 // Loads the real winmm.dll, waits until the game code is ready and starts the parts of the mod.
 #include <windows.h>
@@ -117,7 +117,7 @@ void InitOnce(const char* when) {
     if (InterlockedExchange(&g_init_started, 1)) return;
     FindIni();
     LogInit(IniInt(L"general", L"console", 0) != 0);
-    Log("BSRollback %s%s loaded. game.exe base %#x, hooks installed %s", kModVersion, BSR_TESTS ? " (test build)" : "",
+    Log("Blade Strangers Improvement Mod %s%s loaded. game.exe base %#x, hooks installed %s", kModVersion, BSR_TESTS ? " (test build)" : "",
         (unsigned)GameBase(), when);
     LogSystem();
     CrashLogInit();

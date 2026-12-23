@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
 VERSION=$(sed -n 's/.*kModVersion\[\] = "\(.*\)";/\1/p' "$ROOT/src/version.h")
-NAME=bsrollback-$VERSION
+NAME=bsim-$VERSION
 if [ -e "$OUT/$NAME.zip" ] || [ -e "$OUT/$NAME-source.zip" ] || [ -e "$OUT/$NAME-symbols.zip" ]; then
     echo "$OUT already has files of version $VERSION" >&2
     exit 1

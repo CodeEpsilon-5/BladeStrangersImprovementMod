@@ -1,8 +1,16 @@
-# BSRollback
+# Blade Strangers Improvement Mod
 
-Rollback netcode mod for the Steam version of **Blade Strangers** (Windows and Proton), built on
-[GekkoNet](https://github.com/HeatXD/GekkoNet). It is unofficial: not made or endorsed by the developers or
-the publisher of the game. [release/README.txt](release/README.txt) is the guide for players, with what has
+BSIM is an unofficial mod for the Steam version of **Blade Strangers** (Windows and Proton). It is not made or
+endorsed by the developers or the publisher of the game.
+
+- **Rollback netcode** for online matches between two players with the mod, built on
+  [GekkoNet](https://github.com/HeatXD/GekkoNet). Others in the room can watch.
+- **Rematches** after room and casual matches, when nobody is watching
+- **Score, ping and rollback** on the screen during a match
+- **A menu** (F1) for input delay, the rollback limit and other settings, and to see who in the lobby has the mod
+- **Controllers** that keep working after you unplug them and plug them in again
+
+[release/README.txt](release/README.txt) is the guide for players, with what has
 and hasn't been tested.
 
 **Most of this project was made by AI.** For safety and stability, you are encouraged to review the source and
@@ -33,6 +41,10 @@ build the mod yourself. See [Build](#build).
 | `docs/rematch.md` | How the rematch and the score work |
 | `LICENSES.txt` | Licenses of the libraries in the DLL; goes into every download |
 
+The mod used to be called BSRollback. `bsrollback.ini`, `bsrollback.log`, the CMake target, the `bsr` names in the
+code and the key that marks players with the mod in a lobby still use the old name, so existing settings and
+older versions keep working.
+
 ## Build
 
 ```sh
@@ -62,7 +74,7 @@ Send patch files, for example made with `git format-patch`, to `bsim@codeepsilon
 
 Copyright (C) 2026 CodeEpsilon-5.
 
-BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General Public
+BSIM is free software: you can redistribute it and modify it under the terms of the GNU General Public
 License, version 3, as published by the Free Software Foundation. It comes without any warranty. See
 [LICENSE](LICENSE). An additional permission lets you combine it with Blade Strangers and share the result: see
 [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt). The libraries keep their own licenses.

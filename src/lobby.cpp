@@ -13,7 +13,7 @@
 namespace bsr {
 namespace {
 
-constexpr char kKey[] = "bsrollback";
+constexpr char kKey[] = "bsrollback";  // the old name of the mod: older versions look for it
 constexpr int kLobbyEnter = 504;  // LobbyEnter_t: also sent to the player who created the lobby
 
 // The flat functions of the game's own steam_api.dll, and the interface versions the game uses.

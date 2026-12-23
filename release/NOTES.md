@@ -1,6 +1,6 @@
-# BSRollback 0.4.0
+# Blade Strangers Improvement Mod (BSIM) 0.4.1
 
-The first public version of an unofficial rollback netcode mod for Blade Strangers on Steam.
+The first public version of this unofficial mod for Blade Strangers on Steam.
 
 - Rollback in online matches when both fighters have the mod, also in bigger rooms and with spectators
 - Rematches after room and casual matches, when nobody is watching
@@ -20,6 +20,6 @@ Install: put `winmm.dll` and `bsrollback.ini` next to `game.exe`. On Linux, also
 
 | File | What |
 |---|---|
-| `bsrollback-0.4.0.zip` | The mod. This is all you need to play |
-| `bsrollback-0.4.0-source.zip` | Its source code, with the libraries (GPLv3) |
-| `bsrollback-0.4.0-symbols.zip` | Debug symbols, only for reading crash logs |
+| `bsim-0.4.1.zip` | The mod. This is all you need to play |
+| `bsim-0.4.1-source.zip` | Its source code, with the libraries (GPLv3) |
+| `bsim-0.4.1-symbols.zip` | Debug symbols, only for reading crash logs |

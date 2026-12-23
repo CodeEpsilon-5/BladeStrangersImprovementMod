@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(BSRollback LANGUAGES C CXX ASM)
+project(BSIM LANGUAGES C CXX ASM)
 
 # Blade Strangers is a 32-bit game, so this must build as 32-bit x86.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-    message(FATAL_ERROR "BSRollback must be built for 32-bit x86. "
+    message(FATAL_ERROR "The mod must be built for 32-bit x86. "
         "Linux: cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake  "
         "Windows: cmake -B build -A Win32")
 endif()

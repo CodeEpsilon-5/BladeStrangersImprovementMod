@@ -1,10 +1,10 @@
-BSRollback, Copyright (C) 2026 CodeEpsilon-5
+Blade Strangers Improvement Mod (BSIM), Copyright (C) 2026 CodeEpsilon-5
 
 Additional permission under GNU GPL version 3 section 7
 
-If you modify BSRollback, or any covered work, by linking or combining it with Blade Strangers (or a
-modified version of that game), including by loading it into the running game, the licensors of BSRollback
+If you modify BSIM, or any covered work, by linking or combining it with Blade Strangers (or a
+modified version of that game), including by loading it into the running game, the licensors of BSIM
 grant you additional permission to convey the resulting work. Corresponding Source for the resulting work
 does not need to include the source code of Blade Strangers.
 
-This permission is about BSRollback only. It gives you no rights to Blade Strangers itself.
+This permission is about BSIM only. It gives you no rights to Blade Strangers itself.

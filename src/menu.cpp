@@ -231,7 +231,7 @@ void NoticeModUsers() {
     lobby = l.id;
     for (const LobbyPlayer& p : l.players) {
         if (p.self || !p.protocol || !known.insert(p.id).second || !g_settings.notifications) continue;
-        Notify(p.protocol == kProtocol ? "%s has the rollback mod." : "%s has a different version of the rollback mod.",
+        Notify(p.protocol == kProtocol ? "%s has the Improvement Mod." : "%s has a different version of the Improvement Mod.",
                p.name.c_str());
     }
 }
@@ -280,7 +280,7 @@ void LobbyTab() {
     }
     if (!ImGui::BeginTable("players", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
     ImGui::TableSetupColumn("Player");
-    ImGui::TableSetupColumn("Rollback mod");
+    ImGui::TableSetupColumn("Improvement Mod");
     ImGui::TableHeadersRow();
     for (const LobbyPlayer& p : l.players) {
         ImGui::TableNextRow();
@@ -326,7 +326,7 @@ void DrawMenu() {
     ImGui::SetNextWindowSize({std::min(34 * em, view->WorkSize.x), std::min(23 * em, view->WorkSize.y)});
     bool stay = true;
     char title[64];
-    snprintf(title, sizeof(title), "Blade Strangers rollback mod %s###menu", kModVersion);
+    snprintf(title, sizeof(title), "Blade Strangers Improvement Mod %s###menu", kModVersion);
     if (ImGui::Begin(title, &stay, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize) &&
         ImGui::BeginTabBar("tabs")) {
         constexpr std::pair<const char*, void (*)()> kTabs[] = {
@@ -448,7 +448,7 @@ bool Prepare(HWND window, HGLRC game) {
             ImGui::SetCurrentContext(known->second);
         } else {
             if (menus.empty())
-                Notify("Rollback mod %s loaded. Press %s for its menu.", kModVersion,
+                Notify("Blade Strangers Improvement Mod %s loaded. Press %s for its menu.", kModVersion,
                        KeyName(g_settings.menu_key).c_str());
             NewImGui();
             if (menus.size() >= 20 || !ImGui_ImplOpenGL3_Init()) {

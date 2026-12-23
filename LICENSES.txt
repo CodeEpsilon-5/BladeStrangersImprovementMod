@@ -1,4 +1,4 @@
-BSRollback (winmm.dll) contains the libraries below. These are their copyright notices and licenses.
+Blade Strangers Improvement Mod (winmm.dll) contains the libraries below. These are their copyright notices and licenses.
 
 - GekkoNet
 - zpp::bits

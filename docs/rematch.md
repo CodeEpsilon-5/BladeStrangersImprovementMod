@@ -31,7 +31,9 @@ No question while someone watches the match: their game would go on to the resul
 
 The vote is in src/rematch_vote.h: the copy with the lower Steam id decides, so the two can't disagree while the
 connection works. Messages are reliable, on P2P channel 72. No answer within 15 s means no.
-Confirm and cancel do nothing for the first half second, because the players may still be pressing buttons for the fight.
+Confirm and cancel do nothing for the first 0.75 seconds, because the players may still be pressing buttons for the fight.
+The two buttons are dark during that time.
+The bar shows the time left to answer. After answering, it shows the time that the other player has left.
 
 ## Match wins (src/match_wins.cpp)
 

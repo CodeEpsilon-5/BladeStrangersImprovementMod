@@ -71,6 +71,8 @@ struct Cost {
     int frame = 0, replayed = 0, saves = 0;
     double total = 0, load = 0, save = 0, wait = 0, ticks = 0;
     size_t written = 0;  // pages written since the last save, at the newest save or load
+    double ask = 0;      // part of the load: asking the system which pages were written
+    LoadParts load_parts;
 };
 Cost g_cost;
 constexpr size_t kSlowest = 4;
@@ -222,6 +224,8 @@ int GoBackTo(int frame, const std::function<void()>& tick) {
     g_cost.load += NowMs() - start;
     g_cost.wait += LastNetworkWaitMs();
     g_cost.written = LastDirtyStats().written;
+    g_cost.ask = LastDirtyStats().ask_ms;
+    g_cost.load_parts = LastLoadParts();
     g_saved.erase(it, g_saved.end());
     for (int n = g_saved.back() + 1; n <= frame; ++n) {
         if (At(n).number != n) return -1;
@@ -243,10 +247,16 @@ void LogRound(const char* why) {
     };
     log_times("tick", g_stats.ms);
     log_times("tick with a rollback", g_stats.rollback_ms);
-    for (const Cost& c : g_stats.slowest)
+    for (const Cost& c : g_stats.slowest) {
         Log("round:   slow: tick %d took %.2f ms: %.2f for the game's %d ticks, %.2f loading, %.2f for %d saves (%.2f of both "
             "waiting for the network thread), %zu pages written", c.frame, c.total, c.ticks, c.replayed + 1, c.load, c.save,
             c.saves, c.wait, c.written);
+        const LoadParts& p = c.load_parts;
+        if (c.load > 0)
+            Log("round:     loading: %.2f sounds, %.2f asking which pages were written, %.2f finding what changed, "
+                "%.2f checking %d locks, %.2f writing, %.2f textures", p.sounds, c.ask, p.find - c.ask,
+                p.locks, p.locks_checked, p.write - p.locks, p.graphics);
+    }
     if (g_stats.skipped_saves) Log("round:   %d saves put off because the network thread was busy", g_stats.skipped_saves);
     Log("round:   %d rollbacks, %d ticks replayed, longest %d; %d saves; waited on %d ticks, slowed down on %d; input delay %d",
         g_stats.rollbacks, g_stats.replayed, g_stats.longest, g_stats.saves, g_stats.waits, g_stats.slowed, g_delay);

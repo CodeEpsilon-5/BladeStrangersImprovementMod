@@ -1,4 +1,4 @@
-# Blade Strangers Improvement Mod (BSIM) 0.4.4
+# Blade Strangers Improvement Mod (BSIM) 0.4.5
 
 The first public version of this unofficial mod for Blade Strangers on Steam.
 
@@ -21,13 +21,13 @@ Install: put `winmm.dll` and `bsrollback.ini` next to `game.exe`. On Linux, also
 
 | File | What |
 |---|---|
-| `bsim-0.4.4.zip` | The mod. This is all you need to play |
-| `bsim-0.4.4-source.zip` | Its source code, with the libraries (GPLv3) |
-| `bsim-0.4.4-symbols.zip` | Debug symbols, only for reading crash logs |
+| `bsim-0.4.5.zip` | The mod. This is all you need to play |
+| `bsim-0.4.5-source.zip` | Its source code, with the libraries (GPLv3) |
+| `bsim-0.4.5-symbols.zip` | Debug symbols, only for reading crash logs |
 
 These files were built on GitHub from the tagged commit. To check that yours is one of them, with the
 [GitHub CLI](https://cli.github.com):
 
 ```sh
-gh attestation verify bsim-0.4.4.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.4
+gh attestation verify bsim-0.4.5.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.5
 ```

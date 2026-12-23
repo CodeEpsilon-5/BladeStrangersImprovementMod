@@ -26,11 +26,11 @@ record of the exact file, the repository, the commit and the workflow that made 
 one, and so does the `winmm.dll` in the player download.
 
 To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this in the
-folder with the file. Replace `OWNER/REPOSITORY` with the names in this repository's address, and `0.4.4` with your
+folder with the file. Replace `OWNER/REPOSITORY` with the names in this repository's address, and `0.4.5` with your
 version:
 
 ```sh
-gh attestation verify bsim-0.4.4.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.4
+gh attestation verify bsim-0.4.5.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.5
 ```
 
 For a mod that is already installed, use `winmm.dll` instead of the zip. If the check fails, the file isn't the one

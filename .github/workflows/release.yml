@@ -1,7 +1,7 @@
 # Builds the release files on GitHub, signs a record of which commit they came from, and makes a
 # draft release. Publishing the draft is up to a person.
 #
-# Runs for tags like v0.4.4. Started by hand on a branch, it only builds and checks.
+# Runs for tags like v0.4.5. Started by hand on a branch, it only builds and checks.
 name: Release
 
 on:

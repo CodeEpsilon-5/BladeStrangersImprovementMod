@@ -3,9 +3,7 @@
 #include <windows.h>
 
 #include <MinHook.h>
-#include <imgui.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <optional>
@@ -19,6 +17,7 @@
 #include "match_wins.h"
 #include "menu.h"
 #include "online.h"
+#include "rematch_view.h"
 #include "rematch_vote.h"
 #include "version.h"
 
@@ -331,36 +330,10 @@ bool RematchVisible() { return g_vote.has_value(); }
 
 void RematchDraw() {
     if (!g_vote) return;
-    const ImGuiViewport* view = ImGui::GetMainViewport();
-    const float em = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x / 2, view->WorkPos.y + view->WorkSize.y * 0.7f}, 0, {0.5f, 0.5f});
-    ImGui::SetNextWindowSize({20 * em, 0});
-    ImGui::SetNextWindowBgAlpha(0.9f);
-    ImGui::Begin("##rematch", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
-                                           ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
-    auto centered = [](const char* text) {
-        ImGui::SetCursorPosX(std::max(0.0f, (ImGui::GetWindowWidth() - ImGui::CalcTextSize(text).x) / 2));
-        ImGui::TextUnformatted(text);
-    };
-    if (g_vote->Answered()) {
-        centered(("Waiting for " + g_opponent.name + "...").c_str());
-    } else {
-        centered(g_vote->TheyWant() ? (g_opponent.name + " wants a rematch!").c_str() : "Rematch?");
-        ImGui::Spacing();
-        const float gap = ImGui::GetStyle().ItemSpacing.x;
-        const ImVec2 size = {(ImGui::GetContentRegionAvail().x - gap) / 2, 0};
-        auto choice = [&](const char* label, bool selected) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(selected ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg));
-            ImGui::Button(label, size);
-            ImGui::PopStyleColor();
-        };
-        choice("Rematch", g_yes_selected);
-        ImGui::SameLine(0, gap);
-        choice("Leave", !g_yes_selected);
-        ImGui::Spacing();
-        centered(("Left or right, then confirm. " + std::to_string((g_vote->MsLeft(GetTickCount()) + 999) / 1000) + " s").c_str());
-    }
-    ImGui::End();
+    const uint32_t now = GetTickCount();
+    const bool answered = g_vote->Answered();
+    DrawRematchQuestion({g_opponent.name, answered, g_vote->TheyWant(), g_yes_selected, g_vote->MayAnswer(now),
+                         answered ? g_vote->TheirMsLeft(now) : g_vote->MsLeft(now), RematchVote::kAnswerMs});
 }
 
 }  // namespace bsr

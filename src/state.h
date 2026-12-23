@@ -33,6 +33,8 @@ double LastSaveLoadMs();
 // Where the last load spent its time.
 struct LoadParts {
     double sounds = 0, find = 0, write = 0, graphics = 0;
+    double locks = 0;  // part of write: finding the locks to leave alone
+    int locks_checked = 0;
 };
 // Finding changed pages, in the last save or load: the time to ask the system which pages were
 // written, how many it named, and (saves only) how many really changed.

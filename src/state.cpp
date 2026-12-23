@@ -1090,9 +1090,11 @@ bool Load(size_t back) {
     // overwriting it, even with a copy taken a moment ago, loses that waiter and breaks the
     // lock. A lock is skipped only if both the live and the saved bytes are a lock (in .data,
     // only the live ones): anything else at that address is ordinary data and must go back.
+    int locks_checked = 0;
     for (uint32_t i = 0; i < kCsSlots; ++i) {
         uintptr_t cs = uint32_t(g_cs_table[i]);
         if (cs < 0x10000 || !(g_store.Pending(cs) || g_store.Pending(cs + sizeof(CRITICAL_SECTION) - 1))) continue;
+        ++locks_checked;
         bool in_data = cs >= g_data_start && cs < g_data_start + g_data_size;
         auto* now = reinterpret_cast<const CRITICAL_SECTION*>(cs);
         CRITICAL_SECTION was;
@@ -1101,6 +1103,7 @@ bool Load(size_t back) {
             holes.push_back({cs, sizeof(CRITICAL_SECTION)});
     }
     NormalizeRanges(holes);
+    double locks_done = NowMs();
 
     LoadApp(g_saves[target]);
     GraphicsUndoAfter(g_saves[target].number);
@@ -1129,7 +1132,7 @@ bool Load(size_t back) {
         ++raised;
     }
     double check_start = NowMs();
-    g_load_parts = {prepared - start, found - prepared, check_start - found, 0};
+    g_load_parts = {prepared - start, found - prepared, check_start - found, 0, locks_done - found, locks_checked};
     if (g_checks && g_verbose) CheckAgainstStore("after load", holes);
     double check_ms = NowMs() - check_start;
     // After the check, because it changes some of the restored memory.

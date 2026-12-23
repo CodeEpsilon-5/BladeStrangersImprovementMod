@@ -24,7 +24,7 @@ public:
 
     static constexpr uint32_t kAnswerMs = 15000;  // to answer; no answer means no
     // The question can appear while the player still presses buttons for the fight. Those don't answer it.
-    static constexpr uint32_t kNoAnswerMs = 500;
+    static constexpr uint32_t kNoAnswerMs = 750;
     // For the other side, from the moment its question is up (or ours, until we hear from it).
     static constexpr uint32_t kDeciderWaitMs = kAnswerMs + 5000, kGuestWaitMs = kDeciderWaitMs + 10000;
 
@@ -70,6 +70,8 @@ public:
     bool TheyWant() const { return they_want_; }        // only the decider knows before the end
     bool TheyRefused() const { return they_refused_; }  // or didn't answer in time
     uint32_t MsLeft(uint32_t now) const { return kAnswerMs - std::min(now - opened_, kAnswerMs); }
+    // The same for the other player, as far as we know.
+    uint32_t TheirMsLeft(uint32_t now) const { return kAnswerMs - std::min(now - their_start_, kAnswerMs); }
     std::vector<Message> TakeMessages() { return std::exchange(send_, {}); }
 
 private:

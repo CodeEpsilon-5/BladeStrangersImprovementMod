@@ -54,6 +54,7 @@ bool TrySaveState(size_t keep) {
 }
 double LastNetworkWaitMs() { return 0; }
 DirtyStats LastDirtyStats() { return {}; }
+LoadParts LastLoadParts() { return {}; }
 bool LoadState(size_t back) {
     if (back >= g_saves.size()) return false;
     g_saves.resize(g_saves.size() - back);

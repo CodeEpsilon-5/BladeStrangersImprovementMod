@@ -53,7 +53,9 @@ three matches in a row (six rounds) with rollback, at a ping of about 30 to 40 m
 crash. Before that, a test build was played by three people on Linux, with one of them watching each round.
 
 New in this version, and not played yet:
-- The rematch question ignores confirm and cancel for the first half second.
+- The rematch question ignores confirm and cancel for the first 0.75 seconds. Its buttons are
+  dark until then.
+- A bar on the rematch question shows how much time is left to answer.
 
 Nobody has tested these with any version, as far as we know:
 - The Steam Deck.

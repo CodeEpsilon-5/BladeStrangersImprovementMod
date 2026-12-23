@@ -82,6 +82,14 @@ write down where it is stuck. Send the logs of both players, if you can, and say
 The log has no player names or Steam IDs. It does have times, details about your system, and pings.
 
 
+CHECK YOUR DOWNLOAD (OPTIONAL)
+
+The release files are built on GitHub from the public source. To check that yours is one of them, install the
+GitHub CLI (cli.github.com), sign in with "gh auth login", and run this in the folder with the zip, with the
+owner and name of the repository you got it from:
+gh attestation verify bsim-@VERSION@.zip -R OWNER/REPOSITORY
+
+
 CONTRIBUTE
 
 Send patch files to bsim@codeepsilon5.moe by e-mail, or to @codeepsilon5 on Discord. By sending a

@@ -2,8 +2,12 @@
 # Makes the release files: the player download, its source and the debug symbols.
 # Usage: release/make_release.sh <output folder>. Stops if that already has this version.
 # The mod is built from the unpacked source package itself, without the network, so that the two match.
+# With the compiler from install_toolchain.sh, the same source always gives identical files.
 # Needs mingw-w64, cmake, ninja, git and zip.
 set -eu
+umask 022
+export LC_ALL=C TZ=UTC
+export SOURCE_DATE_EPOCH=0  # or strip writes the current time into the DLL
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
@@ -15,13 +19,23 @@ if [ -e "$OUT/$NAME.zip" ] || [ -e "$OUT/$NAME-source.zip" ] || [ -e "$OUT/$NAME
 fi
 TMP=$(mktemp -d)
 trap 'rm -rf "${TMP:?}"' EXIT
+
+# Zips a folder in $TMP, with the same order, dates and permissions every time.
+pack() {
+    cd "$TMP"
+    find "$1" -exec touch -d 2026-01-01T00:00:00Z {} +
+    chmod -R u=rwX,go=rX "$1"
+    find "$1" -type f | sort | zip -q -X -@ "$OUT/$1.zip"
+}
+
 TOOLCHAIN=cmake/mingw-i686.cmake
 SRC=$TMP/$NAME-source
 mkdir "$SRC"
 
 # Our own files. The rest are notes and tools for studying game.exe, which the build doesn't need.
 cd "$ROOT"
-cp -r CMakeLists.txt LICENSE LICENSE-EXCEPTION.txt LICENSES.txt README.md bsrollback.ini .gitignore cmake release src tests "$SRC/"
+cp -r CMakeLists.txt LICENSE LICENSE-EXCEPTION.txt LICENSES.txt README.md bsrollback.ini .gitignore .github \
+    cmake release src tests "$SRC/"
 mkdir "$SRC/docs" "$SRC/tools"
 cp docs/rematch.md "$SRC/docs/"
 cp tools/gen_winmm_proxy.py tools/winmm_exports.txt "$SRC/tools/"
@@ -44,7 +58,7 @@ mkdir -p "$T/minhook" "$T/gekkonet" "$T/imgui/backends"
 (cd "$LIBS/imgui" && cp LICENSE.txt ./*.cpp ./*.h "$T/imgui/" &&
     cp backends/imgui_impl_opengl3.cpp backends/imgui_impl_opengl3.h backends/imgui_impl_opengl3_loader.h \
         "$T/imgui/backends/")
-(cd "$TMP" && zip -qr -X "$OUT/$NAME-source.zip" "$NAME-source")
+pack "$NAME-source"
 
 cd "$SRC"
 cmake -G Ninja -B build -DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN -DCMAKE_BUILD_TYPE=Release -DBSR_TESTS=OFF \
@@ -63,6 +77,7 @@ cp LICENSE "$DL/LICENSE.txt"
 sed "s/@VERSION@/$VERSION/g" release/README.txt > "$DL/README.txt"
 # Notepad on older Windows versions needs CRLF.
 sed -i 's/\r*$/\r/' "$DL"/*.txt "$DL"/*.ini
-(cd "$TMP" && zip -qr -X "$OUT/$NAME.zip" "$NAME" && zip -qr -X "$OUT/$NAME-symbols.zip" "$NAME-symbols")
+pack "$NAME"
+pack "$NAME-symbols"
 cd "$OUT" && sha256sum "$NAME.zip" "$NAME-source.zip" "$NAME-symbols.zip" > SHA256SUMS.txt
 cat SHA256SUMS.txt

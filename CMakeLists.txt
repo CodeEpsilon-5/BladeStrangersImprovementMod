@@ -4,8 +4,10 @@ project(BSIM LANGUAGES C CXX ASM)
 # Blade Strangers is a 32-bit game, so this must build as 32-bit x86.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
     message(FATAL_ERROR "The mod must be built for 32-bit x86. "
-        "Linux: cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake  "
-        "Windows: cmake -B build -A Win32")
+        "Linux and WSL: cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake")
+endif()
+if(MSVC)
+    message(FATAL_ERROR "Visual Studio can't build the mod: it has assembly for GCC. On Windows, use WSL. See README.md.")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -89,14 +91,8 @@ target_compile_definitions(bsrollback PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FU
 # The output must be called winmm.dll so game.exe loads it.
 set_target_properties(bsrollback PROPERTIES OUTPUT_NAME winmm PREFIX "")
 
-if(MSVC)
-    target_compile_options(bsrollback PRIVATE /W3)
-    # Don't depend on the VC++ runtime being installed.
-    set_property(TARGET bsrollback minhook GekkoNet PROPERTY
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-else()
-    target_compile_options(bsrollback PRIVATE -Wall -fno-omit-frame-pointer)
-    # Self-contained DLL: no libgcc/libstdc++/winpthread DLLs to ship.
-    target_link_options(bsrollback PRIVATE -static -static-libgcc -static-libstdc++
-        -Wl,--enable-stdcall-fixup)
-endif()
+target_compile_options(bsrollback PRIVATE -Wall -fno-omit-frame-pointer)
+# No build time in the DLL, so that the same source always gives the same file.
+# Self-contained DLL: no libgcc/libstdc++/winpthread DLLs to ship.
+target_link_options(bsrollback PRIVATE -static -static-libgcc -static-libstdc++
+    -Wl,--enable-stdcall-fixup -Wl,--no-insert-timestamp)

@@ -23,3 +23,10 @@ Install: put `winmm.dll` and `bsrollback.ini` next to `game.exe`. On Linux, also
 | `bsim-0.4.1.zip` | The mod. This is all you need to play |
 | `bsim-0.4.1-source.zip` | Its source code, with the libraries (GPLv3) |
 | `bsim-0.4.1-symbols.zip` | Debug symbols, only for reading crash logs |
+
+These files were built on GitHub from the tagged commit. To check that yours is one of them, with the
+[GitHub CLI](https://cli.github.com):
+
+```sh
+gh attestation verify bsim-0.4.1.zip -R OWNER/REPOSITORY --source-ref refs/tags/v0.4.1
+```

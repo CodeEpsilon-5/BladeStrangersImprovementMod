@@ -1,0 +1,76 @@
+# Builds the release files on GitHub, signs a record of which commit they came from, and makes a
+# draft release. Publishing the draft is up to a person.
+#
+# Runs for tags like v0.4.1. Started by hand on a branch, it only builds and checks.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Runs the project's code, so it can't write anything to the repository.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag and the release notes name this version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/.*kModVersion\[\] = "\(.*\)";/\1/p' src/version.h)
+          test "$GITHUB_REF_NAME" = "v$version"
+          grep -qF "bsim-$version.zip" release/NOTES.md
+      - name: Install the pinned compiler
+        run: release/install_toolchain.sh
+      - name: Build twice
+        run: |
+          release/make_release.sh dist
+          release/make_release.sh "$RUNNER_TEMP/again"
+      - name: Check that both builds are identical
+        run: diff -r dist "$RUNNER_TEMP/again"
+      - run: cp release/NOTES.md dist/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: dist
+          if-no-files-found: error
+
+  # Signs and uploads what the build made. Runs nothing from the repository.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # make the draft release
+      id-token: write # sign as this workflow
+      attestations: write # store the signed record
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: dist
+      - name: Take out winmm.dll, so that an installed copy can be checked too
+        run: unzip -j "dist/bsim-${GITHUB_REF_NAME#v}.zip" '*/winmm.dll' -d dll
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            dll/winmm.dll
+      - name: Make the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sed "s#OWNER/REPOSITORY#$GITHUB_REPOSITORY#g" dist/NOTES.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Blade Strangers Improvement Mod ${GITHUB_REF_NAME#v}" --notes-file notes.md \
+            dist/*.zip dist/SHA256SUMS.txt

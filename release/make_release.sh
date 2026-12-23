@@ -21,7 +21,7 @@ mkdir "$SRC"
 
 # Our own files. The rest are notes and tools for studying game.exe, which the build doesn't need.
 cd "$ROOT"
-cp -r CMakeLists.txt LICENSE LICENSES.txt README.md bsrollback.ini .gitignore cmake release src tests "$SRC/"
+cp -r CMakeLists.txt LICENSE LICENSE-EXCEPTION.txt LICENSES.txt README.md bsrollback.ini .gitignore cmake release src tests "$SRC/"
 mkdir "$SRC/docs" "$SRC/tools"
 cp docs/rematch.md "$SRC/docs/"
 cp tools/gen_winmm_proxy.py tools/winmm_exports.txt "$SRC/tools/"
@@ -58,7 +58,7 @@ SYM=$TMP/$NAME-symbols
 mkdir "$DL" "$SYM"
 i686-w64-mingw32-objcopy --only-keep-debug build/winmm.dll "$SYM/winmm.dll.debug"
 i686-w64-mingw32-strip -o "$DL/winmm.dll" build/winmm.dll
-cp LICENSES.txt release/bsrollback.ini "$DL/"
+cp LICENSE-EXCEPTION.txt LICENSES.txt release/bsrollback.ini "$DL/"
 cp LICENSE "$DL/LICENSE.txt"
 sed "s/@VERSION@/$VERSION/g" release/README.txt > "$DL/README.txt"
 # Notepad on older Windows versions needs CRLF.

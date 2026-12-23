@@ -77,10 +77,12 @@ LICENSE
 
 BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General
 Public License, version 3, as published by the Free Software Foundation. It comes with ABSOLUTELY NO
-WARRANTY. The license is in LICENSE.txt.
+WARRANTY. The license is in LICENSE.txt. LICENSE-EXCEPTION.txt adds a permission to combine the mod with
+Blade Strangers and share the result.
 
 The source code of this version is in bsrollback-@VERSION@-source.zip, which is offered in the same place
-as this download. If you pass the mod on, pass on the source as well, and keep LICENSE.txt and LICENSES.txt.
+as this download. If you pass the mod on, pass on the source as well, and keep the three
+license files.
 
 winmm.dll contains GekkoNet, zpp::bits, MinHook, Dear ImGui and other libraries. Their notices and
 licenses are in LICENSES.txt.

@@ -56,7 +56,8 @@ Copyright (C) 2026 the BSRollback authors.
 
 BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General Public
 License, version 3, as published by the Free Software Foundation. It comes without any warranty. See
-[LICENSE](LICENSE). The libraries keep their own licenses.
+[LICENSE](LICENSE). An additional permission lets you combine it with Blade Strangers and share the result: see
+[LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt). The libraries keep their own licenses.
 
 ## Credits
 

@@ -1,3 +1,4 @@
 build/
 build-lint/
+build-release/
 dist/

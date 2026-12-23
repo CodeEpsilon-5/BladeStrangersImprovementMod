@@ -1,0 +1,103 @@
+# Instructions for coding agents
+
+BSIM is a `winmm.dll` that adds rollback netcode and other improvements to Blade Strangers, a 32-bit Windows game that
+we have no source for. [README.md](README.md) has the source layout, the build steps for each system and how to
+contribute. This file has what is easy to get wrong.
+
+## Rules
+
+- **Never silence a compiler, lint or clang-tidy warning without the maintainer's explicit permission.** That includes
+  `NOLINT`, pragmas, compiler flags and `.clang-tidy`, for one line or for everything. Ask each time, and show the line,
+  the warning and the reason. Permission for one line covers only that line.
+- **Use descriptive names.** The only short ones allowed are what clang-tidy's `readability-identifier-length` accepts by
+  default: `i`, `j`, `k` and `_` as loop counters, `e` for exceptions, and `n` as a parameter.
+- **Use trailing return types:** `auto Find(int id) -> Player*`. `void` functions stay as they are.
+- **Turn addresses into pointers only with `AsPointer` in `src/pointer.h`.** Game addresses are offsets from the start of
+  `game.exe`. They go in `src/addresses.h`, and `Rva()` turns them into real ones, because the game moves on each start.
+- **Don't add anything from the game to the repository:** no part of `game.exe`, decrypted or not, and no assets.
+- Keep changes small, and keep cleanups apart from changes in behavior.
+- Say what you tested and what you didn't. A successful build or test doesn't show that something works in the game.
+
+## Build and test
+
+On Ubuntu 24.04 or WSL, from the root of the repository:
+
+```sh
+release/install_toolchain.sh  # once; uses sudo
+cmake -G Ninja -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake -G Ninja -B build-release -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release -DBSR_TESTS=OFF
+cmake --build build-release
+```
+
+Check both builds. The second one is what players get, without the test keys, probes and slow self-checks.
+
+The tests run on Linux, without the game. They need `g++`, and the ones with `-m32` also need `g++-multilib`:
+
+```sh
+tests/online_round_test.sh  # two simulated PCs play rounds over a bad connection; needs the build folder
+for name in copy_around gpu_objects joystick_slots lock_state page_store rematch_vote; do
+    g++ -std=c++20 -O1 -Isrc tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
+done
+g++ -m32 -std=c++20 -Isrc tests/shared_state_test.cpp src/shared_state.cpp -o /tmp/bsim_test && /tmp/bsim_test
+```
+
+`tests/spectators_test.sh` needs a decrypted `game.exe`, which most people don't have. Say so if you skip it.
+`tests/hud_preview.cpp` and `tests/rematch_preview.cpp` draw parts of the screen to a file.
+
+`tools/lint.py` checks the `.cpp` files in `src/` that you name, or all of them. It needs clang-tidy 19 or later. Ubuntu
+24.04 has an older one, but `pip install clang-tidy` in a virtual environment gives a new one; name it in `CLANG_TIDY`.
+The lint still finds many older style problems, so it fails even without your change. Compare the two, and add no new ones.
+
+Changes to saving, loading, the online round or the network need a real match between two PCs before a release. Only a
+person can do that. Ask for `bsrollback.log` from both PCs, and look for `desync`, `SAME` and `slow:` in them.
+
+## What must stay the same on both PCs
+
+With rollback, each PC runs the fight itself and goes back to correct it when the other player's inputs arrive. One
+difference between the two is a desync.
+
+- Code that runs in a game tick must do the same thing every time that tick is replayed. The clock, unsaved memory,
+  the graphics card and the network must not change the fight.
+- The game has two random number generators. B (`kRngB`) decides the fight, and A is for effects and menus. Never draw
+  from B for the mod's own use.
+- Never hash or send an address, because each PC has the game and its heaps somewhere else. The first 4 bytes of a C++
+  object with virtual functions are one. `src/shared_state.h` holds what the players compare, and its test checks this.
+- A load turns back the game's memory, but not the mod's own variables, sounds that already play, objects on the graphics
+  card, or memory that other threads use. `sounds.*`, `voices.*`, `graphics.*`, `textures.*` and `network_memory.*` deal
+  with those.
+- Other threads keep running during a save or load, and the network thread can end the match at any moment. Read shared
+  state once and use that copy. Asking twice in a row can give two answers.
+- A tick with a rollback has 16.7 ms for everything, also on a slow laptop. Don't allocate or log in that path without need.
+
+## Compatibility between versions
+
+Two players can only use rollback and rematches together if `kProtocol` in `src/version.h` is the same for both. Raise it
+whenever the network messages change, also through an update of GekkoNet, or anything that changes how the fight plays
+out. That includes what goes into the round id and the checksum. Don't raise it for anything else, because it separates
+players who haven't updated.
+
+`BSRollback`, the mod's old name, is still in the `bsr` names, the settings and log files, and the key that marks players
+with the mod in a lobby. Don't rename those: existing settings and older versions depend on them.
+
+## Releases
+
+Only the maintainer makes releases. Don't push, tag or publish unless they ask for it.
+
+1. The version is in `src/version.h`. `release/NOTES.md` and the example in `README.md` have to name the same one.
+2. `release/README.txt` says what has been played and what hasn't. Never claim a test that nobody did.
+3. A tag like `v1.2.3` starts `.github/workflows/release.yml`. It builds twice, stops if the files differ, signs them with a
+   GitHub artifact attestation and makes a draft release. A person publishes it.
+
+The same source has to give identical files. `release/make_release.sh <folder>` makes them locally, so run it into two
+folders and compare them with `diff -r`. Don't put dates, paths or random values into the build. A new file or folder at
+the top level, in `docs/` or in `tools/` has to be added to that script, or the source package won't have it.
+
+## Contributions
+
+Contributions are patch files, for example from `git format-patch`, sent to the address in [README.md](README.md). They
+come under GPLv3 with the additional permission in [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt). Don't copy code from a
+project without a compatible license, including other mods for this game. New libraries need their license in
+`LICENSES.txt`.
+
+Some comments in the source mention `docs/findings.md`. That file isn't published.

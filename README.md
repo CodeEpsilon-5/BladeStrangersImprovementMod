@@ -95,6 +95,10 @@ cmake -G Ninja -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BU
 cmake --build build
 ```
 
+These two commands don't need `sudo`. If CMake says that the mod must be built for 32-bit x86, delete the `build` folder
+and run both again, because the folder remembers the compiler of its first run. If you used `sudo` before, delete it with
+`sudo rm -rf build`.
+
 **Windows:** use Ubuntu in [WSL](https://learn.microsoft.com/windows/wsl/install). Run this in PowerShell, and restart
 if it asks you to:
 

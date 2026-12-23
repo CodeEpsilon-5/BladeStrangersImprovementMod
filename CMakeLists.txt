@@ -3,8 +3,11 @@ project(BSIM LANGUAGES C CXX ASM)
 
 # Blade Strangers is a 32-bit game, so this must build as 32-bit x86.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
-    message(FATAL_ERROR "The mod must be built for 32-bit x86. "
-        "Linux and WSL: cmake -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake")
+    # A build folder keeps the compiler of its first run, so without --fresh the right command fails too.
+    message(FATAL_ERROR "The mod must be built for 32-bit x86, but this build folder was started with another "
+        "compiler, and it remembers that. To start over, on Linux and WSL:\n"
+        "  cmake --fresh -G Ninja -B build -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DCMAKE_BUILD_TYPE=Release\n"
+        "If your CMake is older than 3.24, delete the build folder and leave out --fresh.")
 endif()
 if(MSVC)
     message(FATAL_ERROR "Visual Studio can't build the mod: it has assembly for GCC. On Windows, use WSL. See README.md.")

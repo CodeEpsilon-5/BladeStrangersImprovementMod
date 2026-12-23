@@ -136,6 +136,7 @@ writing one, and says what the loader can't do yet.
 | `AGENTS.md` | Instructions for coding agents; `CLAUDE.md` points to it |
 | `release/` | What players get, and the script that makes the release files |
 | `docs/extensions.md` | How to write an extension |
+| `docs/performance.md` | How fast the mod should be, down to the game's minimum system requirements, and what we measured |
 | `docs/rematch.md` | How the rematch and the score work |
 | `cheat-table/` | A Cheat Engine table for modders, and the script that makes it |
 | `LICENSES.txt` | Licenses of the libraries in the DLLs; goes into every download |

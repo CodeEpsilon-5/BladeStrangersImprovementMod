@@ -83,7 +83,8 @@ difference between the two is a desync.
 - Other threads keep running during a save or load, and the network thread can end the match at any moment. Read shared
   state once and use that copy. Asking twice in a row can give two answers.
 - A tick with a rollback has 16.7 ms for everything, also on a slow laptop. Don't allocate or log in that path without
-  need.
+  need. [docs/performance.md](docs/performance.md) has the targets, down to the game's minimum system requirements, and
+  what was measured. Add to it when a new version was played.
 
 ## Compatibility between versions
 

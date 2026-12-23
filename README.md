@@ -76,6 +76,7 @@ but not an identical file.
 | `.github/workflows/` | Builds on GitHub: `build.yml` checks every push, `release.yml` makes the release files |
 | `release/` | What players get, and the script that makes the release files |
 | `docs/rematch.md` | How the rematch and the score work |
+| `cheat-table/` | A Cheat Engine table for modders, and the script that makes it |
 | `LICENSES.txt` | Licenses of the libraries in the DLL; goes into every download |
 
 The mod used to be called BSRollback. `bsrollback.ini`, `bsrollback.log`, the CMake target, the `bsr` names in the
@@ -118,6 +119,16 @@ together with its source package and the debug symbols for reading crash logs.
 
 The tests in `tests/` run on Linux, outside the game. `spectators_test.sh` also needs a decrypted copy of
 `game.exe`, which isn't included.
+
+## Cheat Engine table
+
+[BladeStrangers.CT](cheat-table/BladeStrangers.CT) is for modders who want to study the game. It has the known
+addresses, functions and structures of the current Steam version, and the colors show which ones have been confirmed in
+the running game. The mod doesn't need it, and it isn't in the player download. The table itself hasn't been tried in
+[Cheat Engine](https://www.cheatengine.org) yet. Only change values offline, because in an online match they put the
+two games out of step.
+
+To change the table, edit [build_table.py](cheat-table/build_table.py) and run it with Python 3.9 or newer.
 
 ## Contributing
 

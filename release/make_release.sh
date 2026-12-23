@@ -35,7 +35,7 @@ mkdir "$SRC"
 # Our own files. The rest are notes and tools for studying game.exe, which the build doesn't need.
 cd "$ROOT"
 cp -r CMakeLists.txt LICENSE LICENSE-EXCEPTION.txt LICENSES.txt README.md bsrollback.ini .gitignore .github \
-    cmake release src tests "$SRC/"
+    cheat-table cmake release src tests "$SRC/"
 mkdir "$SRC/docs" "$SRC/tools"
 cp docs/rematch.md "$SRC/docs/"
 cp tools/gen_winmm_proxy.py tools/winmm_exports.txt "$SRC/tools/"

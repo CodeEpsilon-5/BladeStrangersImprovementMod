@@ -12,6 +12,9 @@ The first public version of an unofficial rollback netcode mod for Blade Strange
 three players, without a desync or a crash. Windows, AMD and Intel graphics, slower PCs, a ping of 100 ms or
 more, ranked and the Steam Deck are untested. Expect problems, and see README.txt for how to report them.
 
+Most of this project was made by AI. For safety and stability, you are encouraged to review the source and build
+the mod yourself.
+
 Install: put `winmm.dll` and `bsrollback.ini` next to `game.exe`. On Linux, also set the launch option
 `WINEDLLOVERRIDES="winmm=n,b" %command%`.
 

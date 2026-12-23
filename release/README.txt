@@ -1,8 +1,12 @@
 BSRollback @VERSION@
 Rollback netcode for Blade Strangers (Steam version)
+By CodeEpsilon-5
 
 An unofficial, free mod. It is not made or endorsed by the developers or the publisher of the game.
 This is an early version. Matches can still desync or crash. Please read "What has been tested" below.
+
+Most of this project was made by AI. For safety and stability, you are encouraged to review the source code
+and build the mod yourself. README.md in the source package explains how.
 
 
 WHAT IT DOES
@@ -73,7 +77,14 @@ write down where it is stuck. Send the logs of both players, if you can, and say
 The log has no player names or Steam IDs. It does have times, details about your system, and pings.
 
 
+CONTRIBUTE
+
+Send patch files to bsim@codeepsilon5.moe by e-mail, or to @codeepsilon5 on Discord.
+
+
 LICENSE
+
+Copyright (C) 2026 CodeEpsilon-5
 
 BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General
 Public License, version 3, as published by the Free Software Foundation. It comes with ABSOLUTELY NO

@@ -5,6 +5,9 @@ Rollback netcode mod for the Steam version of **Blade Strangers** (Windows and P
 the publisher of the game. [release/README.txt](release/README.txt) is the guide for players, with what has
 and hasn't been tested.
 
+**Most of this project was made by AI.** For safety and stability, you are encouraged to review the source and
+build the mod yourself. See [Build](#build).
+
 ## Layout
 
 | Path | What |
@@ -50,9 +53,14 @@ together with its source package and the debug symbols for reading crash logs.
 The tests in `tests/` run on Linux, outside the game. `spectators_test.sh` also needs a decrypted copy of
 `game.exe`, which isn't included.
 
+## Contributing
+
+Send patch files, for example made with `git format-patch`, to `bsim@codeepsilon5.moe` by e-mail or to
+`@codeepsilon5` on Discord.
+
 ## License
 
-Copyright (C) 2026 the BSRollback authors.
+Copyright (C) 2026 CodeEpsilon-5.
 
 BSRollback is free software: you can redistribute it and modify it under the terms of the GNU General Public
 License, version 3, as published by the Free Software Foundation. It comes without any warranty. See

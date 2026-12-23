@@ -1,5 +1,5 @@
 // BSRollback - rollback netcode mod for Blade Strangers (Steam, 32-bit).
-// Copyright (C) 2026 the BSRollback authors. GNU General Public License version 3, see LICENSE.
+// Copyright (C) 2026 CodeEpsilon-5. GNU General Public License version 3, see LICENSE.
 // Loads the real winmm.dll, waits until the game code is ready and starts the parts of the mod.
 #include <windows.h>
 

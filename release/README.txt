@@ -48,20 +48,16 @@ PLAY ONLINE
 
 WHAT HAS BEEN TESTED
 
-Version 0.4.3 was played online between a Windows PC with Intel graphics and a Linux PC with NVIDIA graphics:
-three matches in a row (six rounds) with rollback, at a ping of about 30 to 40 ms, without a desync or a
-crash. Before that, a test build was played by three people on Linux, with one of them watching each round.
-
-New in this version, and not played yet:
-- The rematch question ignores confirm and cancel for the first 0.75 seconds. Its buttons are
-  dark until then.
-- A bar on the rematch question shows how much time is left to answer.
+This version was played online between a Windows PC with Intel graphics and a Linux PC with NVIDIA graphics:
+two matches (five rounds) with rollback and a rematch, at a ping of about 30 to 40 ms, without a desync or
+a crash. Version 0.4.3 was played the same way for three matches (six rounds). Before that, a test build was
+played by three people on Linux, with one of them watching each round.
 
 Nobody has tested these with any version, as far as we know:
 - The Steam Deck.
 - Rollback with AMD graphics.
-- Slower PCs. They may stutter during rollbacks: on the Windows PC above, the slowest frame took 16.0 ms, and
-  the game has 16.7 ms for each.
+- Slower PCs. They may stutter during rollbacks: on the Windows PC above, the slowest frame took 16.9 ms, just
+  over the 16.7 ms that the game has for each.
 - Connections with a ping of 100 ms or more.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.

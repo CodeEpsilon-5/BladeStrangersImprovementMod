@@ -112,7 +112,7 @@ players with the mod in a lobby. Don't rename those: existing settings and older
 
 ## Releases
 
-Only the maintainer makes releases. Don't push, tag or publish unless they ask for it.
+Only the maintainer makes releases. Don't push tags or publish anything unless they ask for it.
 
 1. The versions are in `src/loader/loader_version.h` and `src/extensions/rollback/rollback_version.h`. They
    don't say "rc": only the tag does.
@@ -134,9 +134,12 @@ the top level, in `docs/` or in `tools/` has to be added to that script, or the 
 
 ## Contributions
 
-Contributions are patch files, for example from `git format-patch`, sent to the address in [README.md](README.md). They
-come under GPLv3 with the additional permission in [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt). Don't copy code from
-a project without a compatible license, including other mods for this game. New libraries need their license in
-`LICENSES.txt`.
+Collaborators on the repository use a branch and a pull request into `main`. Everyone else sends patch files, for example
+from `git format-patch`, to the address in [README.md](README.md). Only the maintainer merges into `main`, so don't push
+to it for anyone else.
+
+All contributions come under GPLv3 with the additional permission in [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt).
+Don't copy code from a project without a compatible license, including other mods for this game. New libraries need their
+license in `LICENSES.txt`.
 
 Some comments in the source mention `docs/findings.md`. That file isn't published.

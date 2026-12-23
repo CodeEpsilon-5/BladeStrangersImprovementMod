@@ -203,7 +203,12 @@ To change the table, edit [build_table.py](cheat-table/build_table.py) and run i
 ## Contributing
 
 Send patch files, for example made with `git format-patch`, to `bsim@codeepsilon5.moe` by e-mail or to
-`@codeepsilon5` on Discord. By sending a patch, you agree that it comes under the same license as the project:
+`@codeepsilon5` on Discord.
+
+Collaborators on the repository work on a branch of their own and open a pull request into `main`. The maintainer,
+[CodeEpsilon-5](https://github.com/CodeEpsilon-5), merges them, and makes the tags and releases.
+
+By sending a patch or opening a pull request, you agree that your changes come under the same license as the project:
 GPLv3 with the additional permission in [LICENSE-EXCEPTION.txt](LICENSE-EXCEPTION.txt).
 
 ## License

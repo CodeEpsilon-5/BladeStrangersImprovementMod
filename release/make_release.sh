@@ -7,14 +7,16 @@
 set -eu
 umask 022
 export LC_ALL=C TZ=UTC
-export SOURCE_DATE_EPOCH=0  # or strip writes the current time into the DLL
+export SOURCE_DATE_EPOCH=0  # or strip writes the current time into the DLLs
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
-VERSION=$(sed -n 's/.*kModVersion\[\] = "\(.*\)";/\1/p' "$ROOT/src/version.h")
-NAME=bsim-$VERSION
+VERSION=$(sed -n 's/.*kLoaderVersion = "\(.*\)";/\1/p' "$ROOT/src/loader_version.h")
+ROLLBACK=$(sed -n 's/.*kRollbackVersion = "\(.*\)";/\1/p' "$ROOT/src/rollback_version.h")
+# The tag is v$VERSION+v$ROLLBACK, but GitHub may rename files that have a "+" in their name.
+NAME=bsim-$VERSION-rollback-$ROLLBACK
 if [ -e "$OUT/$NAME.zip" ] || [ -e "$OUT/$NAME-source.zip" ] || [ -e "$OUT/$NAME-symbols.zip" ]; then
-    echo "$OUT already has files of version $VERSION" >&2
+    echo "$OUT already has files of $NAME" >&2
     exit 1
 fi
 TMP=$(mktemp -d)
@@ -69,12 +71,14 @@ grep -A5 "warning:" "$TMP/build.log" || true
 
 DL=$TMP/$NAME
 SYM=$TMP/$NAME-symbols
-mkdir "$DL" "$SYM"
-i686-w64-mingw32-objcopy --only-keep-debug build/winmm.dll "$SYM/winmm.dll.debug"
-i686-w64-mingw32-strip -o "$DL/winmm.dll" build/winmm.dll
+mkdir -p "$DL/bsim" "$SYM"
+for dll in winmm.dll bsim/bsim_rollback.dll; do
+    i686-w64-mingw32-objcopy --only-keep-debug "build/$dll" "$SYM/$(basename "$dll").debug"
+    i686-w64-mingw32-strip -o "$DL/$dll" "build/$dll"
+done
 cp LICENSE-EXCEPTION.txt LICENSES.txt release/bsrollback.ini "$DL/"
 cp LICENSE "$DL/LICENSE.txt"
-sed "s/@VERSION@/$VERSION/g" release/README.txt > "$DL/README.txt"
+sed "s/@VERSION@/$VERSION/g; s/@ROLLBACK@/$ROLLBACK/g; s/@NAME@/$NAME/g" release/README.txt > "$DL/README.txt"
 # Notepad on older Windows versions needs CRLF.
 sed -i 's/\r*$/\r/' "$DL"/*.txt "$DL"/*.ini
 pack "$NAME"

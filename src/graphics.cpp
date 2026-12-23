@@ -2,12 +2,11 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include <unordered_map>
 
 #include "addresses.h"
 #include "gpu_objects.h"
+#include "hook.h"
 #include "iat.h"
 #include "log.h"
 #include "pointer.h"
@@ -121,12 +120,7 @@ auto GraphicsInit() -> bool {
         !PatchIat(addr::kIatGlDeleteTextures, &DeleteTexturesHook, &g_textures.real_delete))
         return false;
     PatchIat(addr::kIatSwapBuffers, &SwapHook, &g_real_swap);
-    void* target = AsPointer<void*>(Rva(addr::kDraw2dBatch));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&DrawBatchHook),
-                                     reinterpret_cast<void**>(&g_orig_draw_batch));
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("graphics: hook failed: %s", MH_StatusToString(status));
-    return status == MH_OK && TexturesInit();
+    return HookGame(addr::kDraw2dBatch, &DrawBatchHook, &g_orig_draw_batch, "graphics") && TexturesInit();
 }
 
 void GraphicsBeforeSave(uint32_t newest, uint32_t oldest) {

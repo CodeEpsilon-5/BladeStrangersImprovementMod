@@ -15,7 +15,7 @@
 #include "log.h"
 #include "network_memory.h"
 #include "pointer.h"
-#include "settings.h"
+#include "rollback_settings.h"
 #include "shared_state.h"
 #include "sounds.h"
 #include "spectators.h"
@@ -26,11 +26,11 @@ namespace bsr {
 namespace {
 
 // Both sides must use the same values: they decide on which tick a round ends.
-constexpr int kWindow = Settings::kMaxRollback;  // ticks we may run without the other side's input
+constexpr int kWindow = RollbackSettings::kMaxRollback;  // ticks we may run without the other side's input
 constexpr int kFinal = kWindow + 3;              // a tick this old can't change any more
 constexpr int kNoInputAfter = 2 * kFinal;        // after the tick that ended the round: only empty inputs
 constexpr int kLastTick = kNoInputAfter + kWindow + 5;
-static_assert(kNoInputAfter > kFinal + Settings::kMaxInputDelay);
+static_assert(kNoInputAfter > kFinal + RollbackSettings::kMaxInputDelay);
 
 // A save costs about as much as a tick, and most are never needed. So only every few ticks get
 // one; going back to a tick without one means starting from the save before it.
@@ -387,8 +387,8 @@ auto CreateSession() -> bool {
             return false;
     }
     gekko_set_disconnect_timeout(g_session, kTimeoutMs);
-    gekko_set_input_prediction_window(g_session, uint8_t(g_settings.max_rollback.load()));
-    g_delay = g_settings.input_delay;
+    gekko_set_input_prediction_window(g_session, uint8_t(g_rollback_settings.max_rollback.load()));
+    g_delay = g_rollback_settings.input_delay;
     gekko_set_local_delay(g_session, g_setup.local_player, uint8_t(g_delay));
     return true;
 }
@@ -473,8 +473,8 @@ void OnlineRoundTick(const std::function<void()>& tick) {
             gekko_network_poll(g_session);
             return PausedTick(tick);
         }
-        if (g_end_frame < 0 && g_delay != g_settings.input_delay) {
-            g_delay = g_settings.input_delay;
+        if (g_end_frame < 0 && g_delay != g_rollback_settings.input_delay) {
+            g_delay = g_rollback_settings.input_delay;
             gekko_set_local_delay(g_session, g_setup.local_player, uint8_t(g_delay));
         }
     }

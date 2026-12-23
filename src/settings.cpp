@@ -3,6 +3,8 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <string>
+#include <string_view>
 
 namespace bsr {
 
@@ -24,7 +26,15 @@ void Write(const wchar_t* section, const wchar_t* key, int value) {
     WritePrivateProfileStringW(section, key, text, g_path);
 }
 
+auto Wide(std::string_view ascii) -> std::wstring { return {ascii.begin(), ascii.end()}; }
+
 }  // namespace
+
+auto IniRead(const char* section, const char* key, int standard, int lowest, int highest) -> int {
+    return Read(Wide(section).c_str(), Wide(key).c_str(), standard, lowest, highest);
+}
+
+void IniWrite(const char* section, const char* key, int value) { Write(Wide(section).c_str(), Wide(key).c_str(), value); }
 
 auto UsableMenuKey(int key_code) -> bool {
     if (key_code <= VK_XBUTTON2 || key_code >= 0xFF || key_code == VK_ESCAPE || key_code == VK_RETURN) return false;
@@ -34,9 +44,6 @@ auto UsableMenuKey(int key_code) -> bool {
 void SettingsLoad(const wchar_t* ini) {
     lstrcpynW(g_path, ini, MAX_PATH);
     Settings& settings = g_settings;
-    settings.input_delay = Read(L"netplay", L"input_delay", settings.input_delay, 0, Settings::kMaxInputDelay);
-    settings.max_rollback = Read(L"netplay", L"max_rollback", settings.max_rollback, 1, Settings::kMaxRollback);
-    settings.rollback_enabled = Read(L"netplay", L"rollback_enabled", settings.rollback_enabled, 0, 1) != 0;
     settings.notifications = Read(L"menu", L"notifications", settings.notifications, 0, 1) != 0;
     settings.menu_scale = Read(L"menu", L"scale", settings.menu_scale, 75, 200);
     int key = Read(L"menu", L"key", settings.menu_key, 0, 0xFF);
@@ -45,9 +52,6 @@ void SettingsLoad(const wchar_t* ini) {
 
 void SettingsSave() {
     const Settings& settings = g_settings;
-    Write(L"netplay", L"input_delay", settings.input_delay);
-    Write(L"netplay", L"max_rollback", settings.max_rollback);
-    Write(L"netplay", L"rollback_enabled", settings.rollback_enabled);
     Write(L"menu", L"notifications", settings.notifications);
     Write(L"menu", L"scale", settings.menu_scale);
     Write(L"menu", L"key", settings.menu_key);

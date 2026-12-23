@@ -24,7 +24,7 @@ uint32_t Address(uint32_t offset) { return uint32_t(reinterpret_cast<uintptr_t>(
 }  // namespace
 
 namespace bsr {
-Settings g_settings;
+RollbackSettings g_rollback_settings;
 uintptr_t GameBase() { return reinterpret_cast<uintptr_t>(g_game); }
 void Log(const char* fmt, ...) {
     if (!g_verbose) return;
@@ -117,7 +117,7 @@ void PlayTick() {
 
 void Frame() {
     if (Random() < 0.15) g_held = uint32_t(Random() * 0x8000);
-    if (g_now.change_delay && g_fight.ticks % 200 == 199) bsr::g_settings.input_delay = int(Random() * 9);
+    if (g_now.change_delay && g_fight.ticks % 200 == 199) bsr::g_rollback_settings.input_delay = int(Random() * 9);
     if (!bsr::OnlineRoundRunning()) {
         bsr::OnlineRoundIdle();
         bsr::OnlineRoundBeforeNativeTick();
@@ -160,8 +160,8 @@ void Start(uint32_t round_id) {
     g_fight = Fight();
     g_native = g_waited = 0;
     g_held = 0;
-    g_settings.input_delay = g_now.delay[WHO];
-    g_settings.max_rollback = g_now.window[WHO];
+    g_rollback_settings.input_delay = g_now.delay[WHO];
+    g_rollback_settings.max_rollback = g_now.window[WHO];
     OnlineRoundStart({uint64_t(100 + 1 - WHO), WHO, round_id});
 }
 }  // namespace

@@ -7,6 +7,8 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <asm/ldt.h>
+#include <setjmp.h>
+#include <signal.h>
 
 #include <cstdarg>
 #include <cstdio>
@@ -18,6 +20,7 @@
 #include <vector>
 
 #include "../src/addresses.h"
+#include "../src/known_session.h"
 #include "../src/log.h"
 #include "../src/match_session.h"
 #include "../src/spectators.h"
@@ -262,6 +265,36 @@ void PlayRound(int index, int native, int first, int length) {
     CHECK(!wrong);
 }
 
+// The other player's goodbye, with one match or room in the game's list: does the game survive it,
+// and does KnowsSession, which decides in late_messages.cpp whether the game gets to see it, agree?
+sigjmp_buf g_after_crash;
+void TestGoodbye(uint64_t about, uint64_t listed, bool survives) {
+    NewSession();
+    alignas(8) static uint8_t lobby[0x100], connection[0x10], details[0x20];
+    uint32_t entry[2] = {Address(g_session), Address(lobby)};
+    At<uint32_t>(Address(lobby + 4)) = 1000;
+    At<uint64_t>(Address(lobby + addr::kSessionId)) = listed;
+    At<uint32_t>(Address(connection + 4)) = 2;
+    At<uint32_t>(Address(details + 0x18)) = 77;  // who left
+    At<uint32_t>(Address(g_stream + addr::kSessionList)) = Address(entry);
+    At<uint32_t>(Address(g_stream + addr::kSessionCount)) = 1;
+    At<uint32_t>(Address(g_stream + 0x408)) = Address(connection);  // the game lets go of this one
+    uint32_t event[5] = {addr::kEventDisconnected, 0, uint32_t(about), uint32_t(about >> 32), Address(details)};
+    const bool known = KnowsSession(Address(g_stream), Address(event));
+    signal(SIGSEGV, [](int) { siglongjmp(g_after_crash, 1); });
+    bool crashed = true;
+    if (!sigsetjmp(g_after_crash, 1)) {
+        reinterpret_cast<void(__attribute__((thiscall))*)(void*, void*)>(kBase + addr::kOnConnection)(g_stream, event);
+        crashed = false;
+    }
+    signal(SIGSEGV, SIG_DFL);
+    printf("goodbye for a match that is %s the list: the game %s\n", listed == about ? "on" : "not on",
+           crashed ? "crashes" : "handles it");
+    CHECK(crashed == !survives);
+    CHECK(known == survives);
+    if (survives) CHECK(At<uint32_t>(Address(connection + 4)) == 1 && !At<uint32_t>(Address(g_stream + 0x408)));
+}
+
 }  // namespace
 
 namespace bsr {
@@ -309,6 +342,8 @@ int main(int argc, char** argv) {
             CHECK(p && ++given[p] == 1);
         }
     }
+    TestGoodbye(0x186000012345678, 0x186000012345678, true);
+    TestGoodbye(0x186000012345678, 0x186000087654321, false);
     puts(g_failures ? "FAILED" : "PASS");
     fflush(stdout);
     _exit(g_failures != 0);  // without destructors: they would use the changed fs

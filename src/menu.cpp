@@ -17,16 +17,15 @@
 #include <string>
 #include <vector>
 
+#include "extensions.h"
 #include "hud_view.h"
+#include "loader_version.h"
 #include "lobby.h"
 #include "log.h"
 #include "match_wins.h"
-#include "online.h"
-#include "online_round.h"
 #include "pointer.h"
 #include "rematch.h"
 #include "settings.h"
-#include "version.h"
 
 namespace bsr {
 namespace {
@@ -224,8 +223,6 @@ void DrawNotes() {
     ImGui::End();
 }
 
-constexpr char kNoRollback[] = "Rollback couldn't start on this PC, so online matches use the game's own netcode.";
-
 // Tells the player when someone with the mod shares a lobby with them, and when rollback won't work.
 void NoticeModUsers() {
     static uint64_t lobby = 0;
@@ -233,18 +230,22 @@ void NoticeModUsers() {
     const Lobby& current = CurrentLobby();
     if (current.id != lobby) {
         known.clear();
-        if (current.id && CurrentRollbackStart() == RollbackStart::kFailed) Notify("%s", kNoRollback);
+        if (const char* why = WhyNoRollback(); current.id != 0 && why != nullptr) {
+            Notify("%s", why);
+        }
     }
     lobby = current.id;
     for (const LobbyPlayer& player : current.players) {
-        if (player.self || !player.protocol || !known.insert(player.id).second) continue;
-        if (player.protocol == kProtocol && !player.rollback) {
-            Notify("%s has the Improvement Mod, but rollback couldn't start on their PC.", player.name.c_str());
-            continue;
+        if (player.self || !player.HasMod() || !known.insert(player.id).second) continue;
+        const ExtensionEntry* rollback = player.mod.Find(kRollbackId);
+        if (rollback == nullptr || !rollback->working) {
+            Notify("%s has the Improvement Mod, but rollback doesn't work on their PC.", player.name.c_str());
+        } else if (g_settings.notifications) {
+            Notify(CanRollBackWith(player) || Rollback() == nullptr
+                       ? "%s has the Improvement Mod."
+                       : "%s has the Improvement Mod, but their version of the rollback doesn't work with yours.",
+                   player.name.c_str());
         }
-        if (!g_settings.notifications) continue;
-        Notify(player.protocol == kProtocol ? "%s has the Improvement Mod." : "%s has a different version of the Improvement Mod.",
-               player.name.c_str());
     }
 }
 
@@ -270,24 +271,60 @@ void Checkbox(const char* label, std::atomic<bool>& value) {
     SettingsSave();
 }
 
-void NetplayTab() {
-    if (CurrentRollbackStart() == RollbackStart::kFailed) {
-        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
-        ImGui::TextWrapped("%s Please send bsrollback.log to the mod's author.", kNoRollback);
-        ImGui::PopStyleColor();
-    } else {
-        ImGui::TextColored(kWarn, "Online rollback is new and still being tested.");
+// The settings of an extension, in the order of its list.
+void ExtensionSettings(const BsimExtension& extension) {
+    for (uint32_t i = 0; i < extension.setting_count; ++i) {
+        const BsimSetting& setting = extension.settings[i];
+        int value = ExtensionSetting(i);
+        if (setting.format != nullptr) {
+            if (ImGui::SliderInt(setting.label, &value, setting.lowest, setting.highest, setting.format, ImGuiSliderFlags_AlwaysClamp)) {
+                ChangeExtensionSetting(i, value);
+            }
+            // Once the player lets go, not on every step of a drag.
+            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                SaveExtensionSettings();
+            }
+        } else if (bool enabled = value != 0; ImGui::Checkbox(setting.label, &enabled)) {
+            ChangeExtensionSetting(i, enabled ? 1 : 0);
+            SaveExtensionSettings();
+        }
+        if (setting.note != nullptr) {
+            ImGui::TextDisabled("%s", setting.note);
+        }
+        ImGui::Spacing();
     }
-    ImGui::TextWrapped("It is used when both fighters have this version of the mod. Others in the room can watch, with or without it.");
+}
+
+void NetplayTab() {
+    if (const char* why = WhyNoRollback(); why != nullptr) {
+        ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
+        ImGui::TextWrapped("%s", why);
+        ImGui::PopStyleColor();
+        return;
+    }
+    const BsimExtension* rollback = Rollback();
+    if (rollback == nullptr) {
+        return;  // not loaded yet
+    }
+    ImGui::TextColored(kWarn, "Online rollback is new and still being tested.");
+    ImGui::TextWrapped("It is used when both fighters have a version that works with the other's. The Lobby tab shows that. "
+                       "Others in the room can watch, with or without the mod.");
     ImGui::Spacing();
-    Checkbox("Use rollback online", g_settings.rollback_enabled);
-    ImGui::TextDisabled("Applies from the next round.");
-    ImGui::Spacing();
-    Slider("Input delay", g_settings.input_delay, 0, Settings::kMaxInputDelay, "%d frames");
-    ImGui::TextDisabled("Applies right away. Only affects your side.");
-    ImGui::Spacing();
-    Slider("Rollback limit", g_settings.max_rollback, 1, Settings::kMaxRollback, "%d frames");
-    ImGui::TextDisabled("Applies from the next round.");
+    ExtensionSettings(*rollback);
+    ImGui::TextDisabled("Rollback %s, network version %d", rollback->version, rollback->network_version);
+}
+
+void RollbackCell(const LobbyPlayer& player) {
+    const ExtensionEntry* rollback = player.mod.Find(kRollbackId);
+    if (!player.HasMod()) {
+        ImGui::TextDisabled("No");
+    } else if (rollback == nullptr || !rollback->working) {
+        ImGui::TextColored(kWarn, "Doesn't work");
+    } else if (player.self || CanRollBackWith(player)) {
+        ImGui::TextColored(kGood, "Yes, %s", rollback->version.c_str());
+    } else {
+        ImGui::TextColored(kWarn, "No match, %s", rollback->version.c_str());
+    }
 }
 
 void LobbyTab() {
@@ -296,9 +333,10 @@ void LobbyTab() {
         ImGui::TextWrapped("You aren't in a lobby. Once you join or create one, this shows who has the mod.");
         return;
     }
-    if (!ImGui::BeginTable("players", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
+    if (!ImGui::BeginTable("players", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
     ImGui::TableSetupColumn("Player");
     ImGui::TableSetupColumn("Improvement Mod");
+    ImGui::TableSetupColumn("Rollback");
     ImGui::TableHeadersRow();
     for (const LobbyPlayer& player : lobby.players) {
         ImGui::TableNextRow();
@@ -309,10 +347,13 @@ void LobbyTab() {
             ImGui::TextDisabled("(you)");
         }
         ImGui::TableNextColumn();
-        if (!player.protocol) ImGui::TextDisabled("No");
-        else if (player.protocol == kProtocol && !player.rollback) ImGui::TextColored(kWarn, "Yes, %s, without rollback", player.version.c_str());
-        else if (player.protocol == kProtocol) ImGui::TextColored(kGood, "Yes, %s", player.version.c_str());
-        else ImGui::TextColored(kWarn, "Different version, %s", player.version.c_str());
+        if (player.HasMod()) {
+            ImGui::TextColored(kGood, "Yes, %s", player.mod.version.c_str());
+        } else {
+            ImGui::TextDisabled("No");
+        }
+        ImGui::TableNextColumn();
+        RollbackCell(player);
     }
     ImGui::EndTable();
 }
@@ -345,7 +386,7 @@ void DrawMenu() {
     ImGui::SetNextWindowSize({std::min(34 * font_size, view->WorkSize.x), std::min(23 * font_size, view->WorkSize.y)});
     bool stay = true;
     char title[64];
-    snprintf(title, sizeof(title), "Blade Strangers Improvement Mod %s###menu", kModVersion);
+    snprintf(title, sizeof(title), "Blade Strangers Improvement Mod %s###menu", kLoaderVersion);
     if (ImGui::Begin(title, &stay, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize) &&
         ImGui::BeginTabBar("tabs")) {
         constexpr std::pair<const char*, void (*)()> kTabs[] = {
@@ -467,7 +508,7 @@ auto Prepare(HWND window, HGLRC game) -> bool {
             ImGui::SetCurrentContext(known->second);
         } else {
             if (menus.empty())
-                Notify("Blade Strangers Improvement Mod %s loaded. Press %s for its menu.", kModVersion,
+                Notify("Blade Strangers Improvement Mod %s loaded. Press %s for its menu.", kLoaderVersion,
                        KeyName(g_settings.menu_key).c_str());
             NewImGui();
             if (menus.size() >= 20 || !ImGui_ImplOpenGL3_Init()) {
@@ -586,7 +627,7 @@ void MenuDraw(HDC device_context) {
     imgui_io.DeltaTime = last ? std::clamp(float(now - last), 0.0001f, 0.25f) : 1 / 60.0f;
     last = now;
     const bool wins = MatchWinsUpdate();
-    const auto round = CurrentRoundStatus();
+    const auto round = CurrentConnection();
     if (!g_open && g_notes.empty() && !RematchVisible() && !wins && !round) {
         imgui_io.ClearInputKeys();
         return;  // nothing to show: leave the game's frame alone
@@ -605,7 +646,7 @@ void MenuDraw(HDC device_context) {
     ImGui::NewFrame();
     if (g_open) DrawMenu();
     if (wins) MatchWinsDraw();
-    if (round) DrawConnection(ImGui::GetBackgroundDrawList(), imgui_io.DisplaySize, round->ping_ms, round->rollback);
+    if (round) DrawConnection(ImGui::GetBackgroundDrawList(), imgui_io.DisplaySize, round->ping_ms, round->rollback_ticks);
     RematchDraw();
     DrawNotes();
     ImGui::Render();

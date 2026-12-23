@@ -1,6 +1,7 @@
 // Blade Strangers Improvement Mod (BSIM), for the Steam version (32-bit).
 // Copyright (C) 2026 CodeEpsilon-5. GNU General Public License version 3, see LICENSE.
-// Loads the real winmm.dll, waits until the game code is ready and starts the parts of the mod.
+// Loads the real winmm.dll, waits until the game code is ready and starts the parts of the mod. The
+// rollback is in a DLL of its own: see extensions.h.
 #include <windows.h>
 
 #include <MinHook.h>
@@ -13,16 +14,17 @@
 #include "log.h"
 #include "controllers.h"
 #include "crash.h"
+#include "early_start.h"
+#include "extensions.h"
 #include "freeze.h"
+#include "game_tick.h"
 #include "iat.h"
+#include "late_messages.h"
+#include "loader_version.h"
 #include "menu.h"
-#include "online.h"
 #include "pointer.h"
 #include "rematch.h"
 #include "settings.h"
-#include "version.h"
-#include "state.h"
-#include "watched_memory.h"
 #if BSR_TESTS
 #include "input_log.h"
 #include "probe.h"
@@ -121,8 +123,8 @@ void InitOnce(const char* when) {
     if (InterlockedExchange(&g_init_started, 1)) return;
     FindIni();
     LogInit(IniInt(L"general", L"console", 0) != 0);
-    Log("Blade Strangers Improvement Mod %s%s loaded. game.exe base %#x, hooks installed %s", kModVersion, BSR_TESTS ? " (test build)" : "",
-        (unsigned)GameBase(), when);
+    Log("Blade Strangers Improvement Mod %s%s loaded, extension interface %u. game.exe base %#x, hooks installed %s", kLoaderVersion,
+        BSR_TESTS ? " (test build)" : "", kBsimInterface, (unsigned)GameBase(), when);
     LogSystem();
     CrashLogInit();
     if (MH_STATUS status = MH_Initialize(); status != MH_OK) {
@@ -137,12 +139,17 @@ void InitOnce(const char* when) {
     InstallMenu();
     if (!RematchInit()) Log("no rematches after online matches");
     FreezeInit(true);
+    LateMessagesInit();
 #if BSR_TESTS
     if (IniInt(L"general", L"log_input", 0)) InputLogInit();
 #endif
-    const bool ready = IniInt(L"general", L"state", 1) && StateInit(g_ini);
-    SetRollbackStart(ready ? RollbackStart::kReady : RollbackStart::kFailed);
-    if (!ready) Log("ROLLBACK IS NOT AVAILABLE: online matches use the game's own netcode");
+    if (IniInt(L"general", L"state", 1) == 0) {
+        ExtensionsOff("it is switched off in bsrollback.ini");
+    } else if (!GameTickInit()) {
+        ExtensionsOff("the game's tick could not be hooked");
+    } else {
+        ExtensionsLoad(g_ini);
+    }
 }
 
 // SteamStub decrypts .text after our DllMain has already run, so hooking there would patch
@@ -189,7 +196,7 @@ auto WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) -> BOOL {
         DisableThreadLibraryCalls(inst);
         if (!LoadRealWinmm()) return FALSE;
         // Loader lock is held here: do the real work later.
-        bsr::WatchedMemoryInit(&bsr::BeforeHeaps);
+        bsr::EarlyStartInit(&bsr::BeforeHeaps);
         HANDLE thread = CreateThread(nullptr, 0, bsr::InitThread, nullptr, 0, nullptr);
         if (thread) CloseHandle(thread);
     }

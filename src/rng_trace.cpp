@@ -2,8 +2,6 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -11,6 +9,7 @@
 #include <vector>
 
 #include "addresses.h"
+#include "hook.h"
 #include "log.h"
 #include "pointer.h"
 #include "stack.h"
@@ -99,21 +98,12 @@ void CompareGenerator(uint32_t self) {
                 StackText(inside[run][k]->callers).c_str());
 }
 
-template <typename T>
-auto Hook(uint32_t rva, T detour, T* orig) -> bool {
-    void* target = AsPointer<void*>(Rva(rva));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(orig));
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("rng trace: hook at %#x failed: %s", rva, MH_StatusToString(status));
-    return status == MH_OK;
-}
-
 }  // namespace
 
 auto RngTraceInit() -> bool {
-    return Hook(addr::kRngNext, &NextHook, &g_next) && Hook(addr::kRngFloat24, &Float24Hook, &g_float24) &&
-           Hook(addr::kRngFloat2C, &Float2cHook, &g_float2c) &&
-           Hook(addr::kRngFloat30, &Float30Hook, &g_float30);
+    return HookGame(addr::kRngNext, &NextHook, &g_next, "rng trace (next)") && HookGame(addr::kRngFloat24, &Float24Hook, &g_float24, "rng trace (float 24)") &&
+           HookGame(addr::kRngFloat2C, &Float2cHook, &g_float2c, "rng trace (float 2C)") &&
+           HookGame(addr::kRngFloat30, &Float30Hook, &g_float30, "rng trace (float 30)");
 }
 
 void RngTraceStart(bool replay) {

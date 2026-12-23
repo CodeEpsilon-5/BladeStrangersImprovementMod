@@ -2,8 +2,6 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include <algorithm>
 #include <cstring>
 #include <deque>
@@ -11,6 +9,7 @@
 #include <vector>
 
 #include "addresses.h"
+#include "hook.h"
 #include "log.h"
 #include "pointer.h"
 #include "state.h"
@@ -59,15 +58,6 @@ struct {
     uint32_t sent, unpacked, kept, stale, cleared, marked, frames;
     double send_ms, unpack_ms;
 } g_counts = {};
-
-template <typename Fn>
-auto Hook(uint32_t rva, Fn detour, Fn* orig, const char* name) -> bool {
-    void* target = AsPointer<void*>(Rva(rva));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(detour), reinterpret_cast<void**>(orig));
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("textures: hook on %s failed: %s", name, MH_StatusToString(status));
-    return status == MH_OK;
-}
 
 // Drops the caller's reference. Never the last one, because the sprite has its own.
 void Release(uintptr_t texture) {
@@ -177,10 +167,10 @@ auto IsTexture(const Recent& recent) -> bool {
 }  // namespace
 
 auto TexturesInit() -> bool {
-    return Hook(addr::kUploadTexture, &UploadHook, &g_orig_upload, "sending textures") &&
-           Hook(addr::kClearTexture, &ClearHook, &g_orig_clear, "clearing textures") &&
-           Hook(addr::kUnpackSprite, &UnpackHook, &g_orig_unpack, "unpacking sprites") &&
-           Hook(addr::kUpdateSprite, &UpdateHook, &g_orig_update, "updating sprites");
+    return HookGame(addr::kUploadTexture, &UploadHook, &g_orig_upload, "textures (sending)") &&
+           HookGame(addr::kClearTexture, &ClearHook, &g_orig_clear, "textures (clearing)") &&
+           HookGame(addr::kUnpackSprite, &UnpackHook, &g_orig_unpack, "textures (unpacking)") &&
+           HookGame(addr::kUpdateSprite, &UpdateHook, &g_orig_update, "textures (updating)");
 }
 
 void TextureCreated(uint32_t texture_id) { g_content.erase(texture_id); }

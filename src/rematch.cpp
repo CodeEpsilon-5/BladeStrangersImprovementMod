@@ -11,16 +11,15 @@
 #include <type_traits>
 
 #include "addresses.h"
+#include "loader_version.h"
 #include "lobby.h"
 #include "log.h"
 #include "match_session.h"
 #include "match_wins.h"
 #include "menu.h"
-#include "online.h"
 #include "pointer.h"
 #include "rematch_view.h"
 #include "rematch_vote.h"
-#include "version.h"
 
 namespace bsr {
 namespace {
@@ -92,11 +91,11 @@ auto Connect() -> bool {
 }
 
 struct Packet {
-    uint32_t magic;  // includes the protocol, so other versions are ignored
+    uint32_t magic;  // includes the version of these messages, so other versions are ignored
     uint32_t match;  // so an answer that arrives late can't count for the next question
     RematchVote::Message message;
 };
-constexpr uint32_t kMagic = 0x42524D00u + uint32_t(kProtocol);
+constexpr uint32_t kMagic = 0x42524D00u + uint32_t(kRematchProtocol);
 
 // --- The question
 
@@ -112,12 +111,12 @@ uint32_t g_match = 0;       // matches finished since the battle was loaded
 bool g_restarting = false;  // agreed; waiting for the game to set up the next round
 bool g_yes_selected = true;
 
-// The player we fought against, if they have this version of the protocol.
+// The player we fought against, if their mod has the same version of these messages.
 auto FindOpponent() -> std::optional<Opponent> {
     const auto match = CurrentMatchSession();
     if (!match || !match->Opponent()) return {};
     for (const LobbyPlayer& player : CurrentLobby().players)
-        if (!player.self && player.id == match->Opponent() && player.protocol == kProtocol)
+        if (!player.self && player.id == match->Opponent() && player.mod.rematch == kRematchProtocol)
             return Opponent{player.id, player.name, match->self < player.id};
     return {};
 }

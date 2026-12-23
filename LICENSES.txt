@@ -1,4 +1,4 @@
-Blade Strangers Improvement Mod (winmm.dll) contains the libraries below. These are their copyright notices and licenses.
+Blade Strangers Improvement Mod (winmm.dll and bsim_rollback.dll) contains the libraries below. These are their copyright notices and licenses.
 
 - GekkoNet
 - zpp::bits

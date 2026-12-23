@@ -2,14 +2,13 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
 
 #include "addresses.h"
+#include "hook.h"
 #include "log.h"
 #include "pointer.h"
 
@@ -216,11 +215,7 @@ namespace bsr {
 
 auto SoundsInit(uint32_t& (*tick_counter)()) -> bool {
     g_tick_counter = tick_counter;
-    void* target = AsPointer<void*>(Rva(addr::kPlaySound));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&bsr_play_sound_hook), &bsr_play_sound_orig);
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("sounds: hook failed: %s", MH_StatusToString(status));
-    return status == MH_OK;
+    return HookAddress(addr::kPlaySound, reinterpret_cast<void*>(&bsr_play_sound_hook), &bsr_play_sound_orig, "sounds");
 }
 
 void SoundsAfterSave(uint32_t number) { g_newest_save = number; }

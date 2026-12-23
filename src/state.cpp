@@ -2,8 +2,6 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include <cstdint>
 #include <cstdlib>
 #include <algorithm>
@@ -17,9 +15,11 @@
 #include <vector>
 
 #include "addresses.h"
+#include "hook.h"
 #include "copy_around.h"
 #include "graphics.h"
 #include "iat.h"
+#include "match_session.h"
 #include "online.h"
 #include "online_round.h"
 #include "inputs.h"
@@ -491,16 +491,6 @@ void __fastcall FreeSizeFree(void* self, void* edx, void* block) {
     if (block && FreeLater(self, block, &FreeSizeFree, __builtin_frame_address(0))) return;
     if (block) Untrack(block);
     g_free_free(self, edx, block);
-}
-
-template <typename T>
-auto Hook(uint32_t rva, T detour, T* orig, const char* name) -> bool {
-    void* target = AsPointer<void*>(Rva(rva));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(detour),
-                                     reinterpret_cast<void**>(orig));
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("state: hook %s failed: %s", name, MH_StatusToString(status));
-    return status == MH_OK;
 }
 
 // ---------------------------------------------------------------------------
@@ -1286,9 +1276,6 @@ void __cdecl AbortHook() {
     g_orig_abort();
 }
 
-using TickFn = void(__fastcall*)(void* self, void* edx);
-TickFn g_orig_tick = nullptr;
-
 #if BSR_TESTS
 // Hotkeys are read from two independent sources, because GetAsyncKeyState alone stopped
 // reporting presses mid-session under Proton: GetAsyncKeyState, and the keyboard state the
@@ -1365,7 +1352,9 @@ void HandleHotkeys() {
 }
 #endif
 
-void __fastcall TickHook(void* self, void* edx) {
+}  // namespace
+
+void AroundTick(uintptr_t app, void (*run_tick)()) {
     if (!g_game_thread) {
         // First tick: the game is fully started (imports resolved, CRT up), so this is
         // a safe moment to start tracking allocations.
@@ -1380,7 +1369,7 @@ void __fastcall TickHook(void* self, void* edx) {
         Log("F5 = save, F6 = load, F7 = determinism test, F4 = rollback stress test, F3 = GekkoNet stress test, F8 = heap stats");
 #endif
     }
-    g_app = reinterpret_cast<uintptr_t>(self);
+    g_app = app;
 #if BSR_TESTS
     HandleHotkeys();
     const bool testing = StressRunning() || NetplayRunning();
@@ -1391,7 +1380,7 @@ void __fastcall TickHook(void* self, void* edx) {
     FixedLineWait(testing || online);
     if (online) {
         OnlineRoundTick([&] {
-            g_orig_tick(self, edx);
+            run_tick();
             // A tick that waits for the other player doesn't count: the end of a round measures
             // time with this counter, and it has to come out the same for both.
             if (!OnlineRoundRunning() || OnlineRoundMayTick()) ++TickCounter();
@@ -1400,26 +1389,24 @@ void __fastcall TickHook(void* self, void* edx) {
 #if BSR_TESTS
     } else if (testing) {
         auto tick = [&] {
-            g_orig_tick(self, edx);
+            run_tick();
             ++TickCounter();
         };
         StressRunning() ? StressTick(tick) : NetplayTick(tick);
         --TickCounter();  // the engine's loop is about to add this one
     } else {
         SyncTestBeforeTick();
-        g_orig_tick(self, edx);
+        run_tick();
         SyncTestAfterTick();
 #else
     } else {
-        g_orig_tick(self, edx);
+        run_tick();
 #endif
     }
     SoundsAfterRealTick();
     ++g_tick;
     DrawingStartsNow();
 }
-
-}  // namespace
 
 auto NowMs() -> double {
     LARGE_INTEGER counter, frequency;
@@ -1576,14 +1563,13 @@ auto StateInit(const wchar_t* ini) -> bool {
     }
     Log("state: audio allocations (inside the sound manager lock) go to a separate heap");
 
-    bool hooked = Hook(addr::kFixedHeapAlloc, &FixedAlloc, &g_fixed_alloc, "RFixedSizeHeap::alloc") &&
-              Hook(addr::kFixedHeapFree, &FixedFree, &g_fixed_free, "RFixedSizeHeap::free") &&
-              Hook(addr::kFixedHeapRealloc, &FixedRealloc, &g_fixed_realloc, "RFixedSizeHeap::realloc") &&
-              Hook(addr::kFreeHeapAlloc, &FreeSizeAlloc, &g_free_alloc, "RFreeSizeHeap::alloc") &&
-              Hook(addr::kFreeHeapFree, &FreeSizeFree, &g_free_free, "RFreeSizeHeap::free") &&
-              Hook(addr::kNetWorkerStep, &NetworkStepHook, &g_network_step, "network thread") &&
-              Hook(addr::kAppTick, &TickHook, &g_orig_tick, "GameApp::tick") &&
-              Hook(addr::kCrtAbort, &AbortHook, &g_orig_abort, "abort");
+    bool hooked = HookGame(addr::kFixedHeapAlloc, &FixedAlloc, &g_fixed_alloc, "RFixedSizeHeap::alloc") &&
+              HookGame(addr::kFixedHeapFree, &FixedFree, &g_fixed_free, "RFixedSizeHeap::free") &&
+              HookGame(addr::kFixedHeapRealloc, &FixedRealloc, &g_fixed_realloc, "RFixedSizeHeap::realloc") &&
+              HookGame(addr::kFreeHeapAlloc, &FreeSizeAlloc, &g_free_alloc, "RFreeSizeHeap::alloc") &&
+              HookGame(addr::kFreeHeapFree, &FreeSizeFree, &g_free_free, "RFreeSizeHeap::free") &&
+              HookGame(addr::kNetWorkerStep, &NetworkStepHook, &g_network_step, "network thread") &&
+              HookGame(addr::kCrtAbort, &AbortHook, &g_orig_abort, "abort");
     if (!hooked) return false;
     if (!InputsInit()) return false;
     const bool online = OnlineInit();
@@ -1593,7 +1579,7 @@ auto StateInit(const wchar_t* ini) -> bool {
 #if BSR_TESTS
     if (!RngTraceInit() || !WatchInit()) Log("state: the determinism test will report less detail");
 #endif
-    Log("state: tick hooked, heap tracking starts at the first tick");
+    Log("state: ready, heap tracking starts at the first tick");
     return online;
 }
 

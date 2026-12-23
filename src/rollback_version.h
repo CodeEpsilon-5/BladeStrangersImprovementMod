@@ -2,7 +2,8 @@
 
 namespace bsr {
 
-constexpr char kModVersion[] = "0.4.8";
+// Of bsim_rollback.dll. winmm.dll has its own, in loader_version.h.
+constexpr const char* kRollbackVersion = "0.5.0";
 // Players can only use rollback together if this is the same for both. Raise it whenever the
 // network messages change, or anything that changes how the fight plays out.
 constexpr int kProtocol = 8;

@@ -43,5 +43,7 @@ jobs:
           cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DCMAKE_ASM_COMPILER=gcc
       - run: cmake --build build
-      - name: Check that the result is a 32-bit DLL
-        run: objdump -f build/winmm.dll | grep pei-i386
+      - name: Check that the results are 32-bit DLLs
+        run: |
+          objdump -f build/winmm.dll | grep pei-i386
+          objdump -f build/bsim/bsim_rollback.dll | grep pei-i386

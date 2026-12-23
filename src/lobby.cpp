@@ -8,14 +8,13 @@
 #include <cstring>
 #include <mutex>
 
+#include "extensions.h"
+#include "loader_version.h"
 #include "log.h"
-#include "online.h"
-#include "version.h"
 
 namespace bsr {
 namespace {
 
-constexpr char kKey[] = "bsrollback";  // the old name of the mod: older versions look for it
 constexpr int kLobbyEnter = 504;  // LobbyEnter_t: also sent to the player who created the lobby
 
 // The flat functions of the game's own steam_api.dll, and the interface versions the game uses.
@@ -112,17 +111,27 @@ auto Connect() -> Ready {
     return Ready::kYes;
 }
 
-void ReadModEntry(const char* text, LobbyPlayer& player) {
-    if (!text || !*text) return;
-    char* end = nullptr;
-    long protocol = strtol(text, &end, 10);
-    if (protocol <= 0 || protocol > 1000000 || *end != ':') return;
-    player.protocol = static_cast<int>(protocol);
-    // Another player wrote this: keep it short and plain.
-    const char* letter = end + 1;
-    for (; *letter && *letter != ':' && player.version.size() < 16; ++letter)
-        if (*letter > 32 && *letter < 127) player.version += *letter;
-    player.rollback = strcmp(letter, ":off") != 0;
+auto OurEntry() -> ModEntry {
+    ModEntry entry;
+    entry.version = kLoaderVersion;
+    entry.rematch = kRematchProtocol;
+    if (const BsimExtension* rollback = Rollback(); rollback != nullptr) {
+        entry.extensions.push_back({.id = rollback->id,
+                                    .version = rollback->version,
+                                    .network_version = rollback->network_version,
+                                    .working = true,
+        });
+    }
+    return entry;
+}
+
+// Writes one of our entries, if Steam doesn't have it like this yet.
+void Publish(uint64_t lobby_id, uint64_t self, const char* key, const std::string& text) {
+    const Steam& steam = g_steam;
+    const char* now = steam.get_data(steam.matchmaking, lobby_id, self, key);
+    if (now == nullptr || text != now) {
+        steam.set_data(steam.matchmaking, lobby_id, key, text.c_str());
+    }
 }
 
 // Empty if we aren't in that lobby (any more): Steam doesn't tell us when the game leaves one.
@@ -130,6 +139,7 @@ auto Read(uint64_t lobby_id) -> Lobby {
     const Steam& steam = g_steam;
     Lobby lobby;
     uint64_t self = steam.self_id(steam.user_iface);
+    const ModEntry ours = OurEntry();
     int count = std::min(steam.members(steam.matchmaking, lobby_id), 250);
     bool present = false;
     for (int i = 0; i < count; ++i) {
@@ -140,22 +150,21 @@ auto Read(uint64_t lobby_id) -> Lobby {
         player.name = name ? name : "";
         player.self = player.id == self;
         present |= player.self;
-        ReadModEntry(steam.get_data(steam.matchmaking, lobby_id, player.id, kKey), player);
+        if (player.self) {
+            player.mod = ours;
+        } else {
+            const char* text = steam.get_data(steam.matchmaking, lobby_id, player.id, kLobbyKey);
+            const std::string entry = text != nullptr ? text : "";  // Steam may reuse the memory on the next call
+            const char* old_text = steam.get_data(steam.matchmaking, lobby_id, player.id, kOldLobbyKey);
+            player.mod = ReadEntries(entry, old_text != nullptr ? old_text : "", ours);
+        }
         lobby.players.push_back(std::move(player));
     }
     if (!present) return {};
     lobby.id = lobby_id;
-    for (LobbyPlayer& player : lobby.players) {
-        if (!player.self) continue;
-        const bool rollback = CurrentRollbackStart() != RollbackStart::kFailed;
-        if (player.protocol != kProtocol || player.version != kModVersion || player.rollback != rollback) {
-            char mine[32];
-            snprintf(mine, sizeof(mine), "%d:%s%s", kProtocol, kModVersion, rollback ? "" : ":off");
-            steam.set_data(steam.matchmaking, lobby_id, kKey, mine);
-        }
-        player.protocol = kProtocol;
-        player.version = kModVersion;
-        player.rollback = rollback;
+    if (CurrentRollbackState() != RollbackState::kNotYet) {
+        Publish(lobby_id, self, kLobbyKey, WriteEntry(ours));
+        Publish(lobby_id, self, kOldLobbyKey, WriteOldEntry(ours));
     }
     return lobby;
 }
@@ -186,11 +195,17 @@ void LobbyUpdate() {
         for (uint64_t lobby_id : gone) std::erase(g_entered, lobby_id);
     }
     if (found.id != g_lobby.id || found.players.size() != g_lobby.players.size()) {
-        auto modded = std::count_if(found.players.begin(), found.players.end(), [](auto& player) { return player.protocol != 0; });
+        auto modded = std::count_if(found.players.begin(), found.players.end(), [](auto& player) { return player.HasMod(); });
         if (found.id) Log("lobby: %zu players, %d with the mod", found.players.size(), int(modded));
         else Log("lobby: left");
     }
     g_lobby = std::move(found);
+}
+
+auto CanRollBackWith(const LobbyPlayer& player) -> bool {
+    const BsimExtension* ours = Rollback();
+    const ExtensionEntry* theirs = player.mod.Find(kRollbackId);
+    return ours != nullptr && theirs != nullptr && theirs->working && theirs->network_version == ours->network_version;
 }
 
 auto CurrentLobby() -> const Lobby& { return g_lobby; }

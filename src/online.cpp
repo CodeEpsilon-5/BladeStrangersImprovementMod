@@ -2,26 +2,26 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
-#include <atomic>
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
+#include <optional>
 #include <type_traits>
 #include <vector>
 
 #include "addresses.h"
-#include "lobby.h"
+#include "hook.h"
 #include "log.h"
 #include "match_session.h"
 #include "online_round.h"
 #include "pointer.h"
-#include "settings.h"
+#include "rollback_link.h"
+#include "rollback_settings.h"
+#include "rollback_version.h"
 #include "shared_state.h"
 #include "spectators.h"
 #include "state.h"
-#include "version.h"
 
 namespace bsr {
 namespace {
@@ -98,7 +98,6 @@ struct RoundHeader {
 };
 constexpr uint32_t kRoundMagic = 0x52535200u + uint32_t(kProtocol);
 constexpr uint32_t kMaxPacket = 1200;  // the most an unreliable packet can hold
-std::atomic<RollbackStart> g_start = RollbackStart::kNotYet;
 bool g_refusing = false;               // this round stays with the game's own netcode
 
 struct Stats {
@@ -114,21 +113,25 @@ auto Sample() -> State {
     return {g_tick, state.rng, state.round, state.objects};
 }
 
+// What that player's mod says about rollback, if they have the same version of the protocol.
+auto FindPeer(uint64_t player) -> std::optional<BsimPeer> {
+    BsimPeer peer = {};
+    if (player == 0 || g_core->find_peer(player, "rollback", &peer) == 0 || peer.network_version != kProtocol) {
+        return {};
+    }
+    return peer;
+}
 // The player we fight against, if they have the same version of the protocol, or 0. Others in the
 // lobby, watching or not, don't matter.
 auto Peer() -> uint64_t {
     const auto match = CurrentMatchSession();
     const uint64_t opponent = match ? match->Opponent() : 0;
-    for (auto& player : CurrentLobby().players)
-        if (opponent && !player.self && player.id == opponent && player.protocol == kProtocol) return opponent;
-    return 0;
+    return FindPeer(opponent) ? opponent : 0;
 }
 
 auto PeerCanRollBack() -> bool {
-    const uint64_t peer = Peer();
-    for (auto& player : CurrentLobby().players)
-        if (player.id == peer) return player.rollback;
-    return false;
+    const auto peer = FindPeer(Peer());
+    return peer && peer->working != 0;
 }
 
 void SendRound(uint64_t peer, const RoundHeader& header, const void* data, uint32_t size) {
@@ -255,9 +258,9 @@ auto BattleState() -> uint32_t {
 // Why this round can't be played with rollback, or nullptr.
 auto WhyNot(uintptr_t n, int player) -> const char* {
     const uintptr_t common = Read32(n);
-    if (!g_settings.rollback_enabled) return "rollback is switched off in the settings";
+    if (!g_rollback_settings.enabled) return "rollback is switched off in the settings";
     if (player != 0 && player != 1) return "we aren't one of the fighters";
-    if (!Peer()) return "the other player doesn't have this version of the mod";
+    if (!Peer()) return "the other player doesn't have a rollback that works with ours";
     if (!PeerCanRollBack()) return "rollback couldn't start on the other player's PC";
     if (!Connect()) return "no Steam networking";
     if (Read8(n + addr::kNetEnding) || Read8(n + addr::kNetDelayChange) || Read32(common + addr::kNetRequest))
@@ -275,7 +278,7 @@ void TryRound(uintptr_t n) {
         why ? why : "switching to rollback", g_tick, BattleState(), player + 1, Read32(Read32(n) + addr::kNetState));
     if (const auto match = CurrentMatchSession())
         Log("online:   P1 %s, P2 %s, %d watching, %u in the lobby", match->fighters[0] ? "known" : "NOT KNOWN",
-            match->fighters[1] ? "known" : "NOT KNOWN", match->spectators, unsigned(CurrentLobby().players.size()));
+            match->fighters[1] ? "known" : "NOT KNOWN", match->spectators, g_core->lobby_size());
     if (!why) OnlineRoundStart({Peer(), player, start_id});
     g_refusing = !OnlineRoundRunning();
 }
@@ -303,7 +306,7 @@ auto __cdecl SessionTickHook() -> uint8_t {
         g_states.clear();
         g_stats = {};
         Log("online: synchronized start %u, session object at %#x (%s saves), %u players in the lobby", g_starts,
-            unsigned(net), InSavedMemory(net) ? "in" : "not in", unsigned(CurrentLobby().players.size()));
+            unsigned(net), InSavedMemory(net) ? "in" : "not in", g_core->lobby_size());
     }
     LogChanges(net, run);
     SpectatorsWatch();
@@ -342,27 +345,12 @@ auto __cdecl SessionTickHook() -> uint8_t {
 
 }  // namespace
 
-void SetRollbackStart(RollbackStart start) { g_start = start; }
-auto CurrentRollbackStart() -> RollbackStart { return g_start; }
-
-auto OnlineInit() -> bool {
-    void* target = AsPointer<void*>(Rva(addr::kSessionTick));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&SessionTickHook),
-                                     reinterpret_cast<void**>(&g_orig_session_tick));
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("online: hook failed: %s", MH_StatusToString(status));
-    return status == MH_OK;
-}
+auto OnlineInit() -> bool { return HookGame(addr::kSessionTick, &SessionTickHook, &g_orig_session_tick, "online"); }
 
 void SendToPeer(uint64_t peer, uint32_t round_id, const void* data, uint32_t size) {
     SendRound(peer, {kRoundMagic, round_id, 0}, data, size);
 }
 
 void ReceiveFromPeer(uint64_t peer) { Receive(peer); }
-
-auto OnlineSession() -> bool {
-    uint32_t net = Read32(Rva(addr::kNetPtr));
-    return net && Read8(net + addr::kNetSession);
-}
 
 }  // namespace bsr

@@ -14,6 +14,11 @@ auto At(uintptr_t address) -> T& { return *AsPointer<T*>(address); }
 
 }  // namespace
 
+auto OnlineSession() -> bool {
+    const uintptr_t net = At<uint32_t>(Rva(addr::kNetPtr));
+    return net != 0 && At<uint8_t>(net + addr::kNetSession) != 0;
+}
+
 auto CurrentMatchSession() -> std::optional<MatchSession> {
     const uintptr_t net = At<uint32_t>(Rva(addr::kNetPtr));
     if (!net || !At<uint8_t>(net + addr::kNetSession)) return {};

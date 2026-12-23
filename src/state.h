@@ -8,7 +8,7 @@
 // of the Device Heap, and parts of WinMain's stack. See page_store.h for how many saves can
 // be kept cheaply, and docs/findings.md for what is left out and why.
 //
-// Save and load run at a tick boundary, inside the GameApp tick hook, so the game thread is
+// Save and load run at a tick boundary, inside AroundTick, so the game thread is
 // never in the middle of updating anything.
 //
 // Hotkeys (in game): F5 = save, F6 = load, F7 = determinism test (synctest.h), F4 = rollback
@@ -20,7 +20,7 @@ namespace bsr {
 // of the saved memory. Only reads memory; logs nothing for addresses outside it.
 void LogDiffFromSave(const char* label, uint32_t addr);
 
-// Call these only from the game tick hook. SaveState adds a save and drops the oldest ones
+// Call these only from AroundTick. SaveState adds a save and drops the oldest ones
 // until `keep` are left. LoadState goes back to the save `back` saves ago (0 = the newest)
 // and forgets the ones after it.
 void SaveState(size_t keep);
@@ -67,6 +67,9 @@ struct KeptBlock {
 void AllocateOutsideSaves(bool enabled);  // the same for the game's thread, for a moment
 void KeepBlocksLive(const std::vector<KeptBlock>& blocks);
 void LogOtherThreads();  // what they allocated and freed meanwhile
+
+// The rollback's part of bsim_extension.h: runs instead of each tick of the game.
+void AroundTick(uintptr_t app, void (*run_tick)());
 
 // Returns whether everything that online rounds with rollback need is in place.
 auto StateInit(const wchar_t* ini) -> bool;

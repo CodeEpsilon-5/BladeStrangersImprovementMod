@@ -44,33 +44,30 @@ option(BSR_TESTS "Build the test tools into the DLL" ON)
 # Used by tools/lint.py. It doesn't change a normal build.
 option(BSR_LINT "Stricter compiler warnings for the files in src/" OFF)
 
-add_library(bsrollback SHARED
-    src/main.cpp
+# Two DLLs. winmm.dll loads the mod and has everything that also works without rollback. The rollback is an
+# extension in the bsim folder. src/bsim_extension.h is the link between them, and nothing else.
+set(BOTH_SOURCES
     src/log.cpp
-    src/rtti.cpp
-    src/state.cpp
-    src/crash.cpp
-    src/freeze.cpp
-    src/buttons.cpp
-    src/inputs.cpp
-    src/fight.cpp
-    src/watched_memory.cpp
-    src/graphics.cpp
-    src/voices.cpp
-    src/sounds.cpp
-    src/textures.cpp
-    src/settings.cpp
-    src/lobby.cpp
-    src/online.cpp
-    src/online_round.cpp
-    src/shared_state.cpp
-    src/network_memory.cpp
     src/match_session.cpp
-    src/spectators.cpp
-    src/rematch.cpp
+    src/rtti.cpp)
+
+add_library(bsrollback SHARED
+    ${BOTH_SOURCES}
+    src/main.cpp
+    src/controllers.cpp
+    src/crash.cpp
+    src/early_start.cpp
+    src/extensions.cpp
+    src/freeze.cpp
+    src/game_tick.cpp
+    src/hook_minhook.cpp
+    src/late_messages.cpp
+    src/lobby.cpp
+    src/log_file.cpp
     src/match_wins.cpp
     src/menu.cpp
-    src/controllers.cpp
+    src/rematch.cpp
+    src/settings.cpp
     ${imgui_SOURCE_DIR}/imgui.cpp
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
@@ -78,40 +75,68 @@ add_library(bsrollback SHARED
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
     src/proxy/winmm_proxy.cpp
     src/proxy/winmm.def)
+add_library(bsim_rollback SHARED
+    ${BOTH_SOURCES}
+    src/rollback_main.cpp
+    src/rollback_link.cpp
+    src/buttons.cpp
+    src/fight.cpp
+    src/graphics.cpp
+    src/inputs.cpp
+    src/network_memory.cpp
+    src/online.cpp
+    src/online_round.cpp
+    src/shared_state.cpp
+    src/sounds.cpp
+    src/spectators.cpp
+    src/state.cpp
+    src/textures.cpp
+    src/voices.cpp
+    src/watched_memory.cpp)
 if(BSR_TESTS)
     target_sources(bsrollback PRIVATE
-        src/probe.cpp
         src/input_log.cpp
-        src/synctest.cpp
+        src/probe.cpp)
+    target_sources(bsim_rollback PRIVATE
+        src/netplay.cpp
         src/rng_trace.cpp
         src/stack.cpp
-        src/watch.cpp
         src/stress.cpp
-        src/netplay.cpp)
+        src/synctest.cpp
+        src/watch.cpp)
 endif()
-target_compile_definitions(bsrollback PRIVATE BSR_TESTS=$<BOOL:${BSR_TESTS}>)
-target_link_libraries(bsrollback PRIVATE minhook GekkoNet opengl32 gdi32)
+target_link_libraries(bsrollback PRIVATE minhook opengl32 gdi32)
+target_link_libraries(bsim_rollback PRIVATE GekkoNet)
 target_include_directories(bsrollback PRIVATE ${imgui_SOURCE_DIR})
 target_compile_definitions(bsrollback PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
     IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 # The output must be called winmm.dll so game.exe loads it.
 set_target_properties(bsrollback PROPERTIES OUTPUT_NAME winmm PREFIX "")
+set_target_properties(bsim_rollback PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim)
 
-target_compile_options(bsrollback PRIVATE -Wall -fno-omit-frame-pointer)
-# No build time in the DLL, so that the same source always gives the same file.
-# Self-contained DLL: no libgcc/libstdc++/winpthread DLLs to ship.
-target_link_options(bsrollback PRIVATE -static -static-libgcc -static-libstdc++
-    -Wl,--enable-stdcall-fixup -Wl,--no-insert-timestamp)
+foreach(dll bsrollback bsim_rollback)
+    target_compile_definitions(${dll} PRIVATE BSR_TESTS=$<BOOL:${BSR_TESTS}>)
+    target_compile_options(${dll} PRIVATE -Wall -fno-omit-frame-pointer)
+    # No build time in the DLL, so that the same source always gives the same file.
+    # Self-contained DLL: no libgcc/libstdc++/winpthread DLLs to ship.
+    target_link_options(${dll} PRIVATE -static -static-libgcc -static-libstdc++
+        -Wl,--enable-stdcall-fixup -Wl,--no-insert-timestamp)
+endforeach()
 
 if(BSR_LINT)
     # Only our own files: the libraries' headers count as system headers, which give no warnings.
-    get_target_property(own_sources bsrollback SOURCES)
+    set(own_sources)
+    foreach(dll bsrollback bsim_rollback)
+        get_target_property(sources ${dll} SOURCES)
+        list(APPEND own_sources ${sources})
+    endforeach()
     list(FILTER own_sources INCLUDE REGEX "^src/.*\\.cpp$")
+    list(REMOVE_DUPLICATES own_sources)
     set_source_files_properties(${own_sources} PROPERTIES COMPILE_OPTIONS
         "-Wextra;-Wpedantic;-Wconversion;-Wshadow")
     target_include_directories(bsrollback SYSTEM PRIVATE ${imgui_SOURCE_DIR})
-    foreach(lib minhook GekkoNet)
-        get_target_property(dirs ${lib} INTERFACE_INCLUDE_DIRECTORIES)
-        target_include_directories(bsrollback SYSTEM PRIVATE ${dirs})
-    endforeach()
+    get_target_property(minhook_dirs minhook INTERFACE_INCLUDE_DIRECTORIES)
+    get_target_property(gekkonet_dirs GekkoNet INTERFACE_INCLUDE_DIRECTORIES)
+    target_include_directories(bsrollback SYSTEM PRIVATE ${minhook_dirs})
+    target_include_directories(bsim_rollback SYSTEM PRIVATE ${gekkonet_dirs})
 endif()

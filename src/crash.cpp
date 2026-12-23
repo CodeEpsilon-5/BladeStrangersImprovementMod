@@ -6,10 +6,10 @@
 #include <cstdio>
 #include <cstring>
 
+#include "extensions.h"
 #include "log.h"
 #include "pointer.h"
 #include "rtti.h"
-#include "state.h"
 
 namespace bsr {
 namespace {
@@ -98,11 +98,11 @@ auto CALLBACK Handler(EXCEPTION_POINTERS* exception) -> LONG {
         }
     }
     Log("%s", line);
-    LogDiffFromSave("esi", ctx->Esi);
-    if (ctx->Edi != ctx->Esi) LogDiffFromSave("edi", ctx->Edi);
-    if (ctx->Ecx != ctx->Esi && ctx->Ecx != ctx->Edi) LogDiffFromSave("ecx", ctx->Ecx);
+    DescribeSavedMemory("esi", ctx->Esi);
+    if (ctx->Edi != ctx->Esi) DescribeSavedMemory("edi", ctx->Edi);
+    if (ctx->Ecx != ctx->Esi && ctx->Ecx != ctx->Edi) DescribeSavedMemory("ecx", ctx->Ecx);
     if (ctx->Ebx != ctx->Esi && ctx->Ebx != ctx->Edi && ctx->Ebx != ctx->Ecx)
-        LogDiffFromSave("ebx", ctx->Ebx);
+        DescribeSavedMemory("ebx", ctx->Ebx);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

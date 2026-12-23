@@ -16,5 +16,6 @@ struct MatchSession {
 };
 // Nothing outside of a session. Game thread only.
 auto CurrentMatchSession() -> std::optional<MatchSession>;
+auto OnlineSession() -> bool;  // whether the game has an online session at all
 
 }  // namespace bsr

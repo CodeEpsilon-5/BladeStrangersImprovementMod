@@ -10,10 +10,4 @@ namespace bsr {
 // It starts counting at a "synchronized start", which comes out on the same tick for everyone.
 auto OnlineInit() -> bool;
 
-// Whether this copy can play with rollback at all. Set once, when the mod has started.
-enum class RollbackStart { kNotYet, kReady, kFailed };
-void SetRollbackStart(RollbackStart start);
-auto CurrentRollbackStart() -> RollbackStart;
-auto OnlineSession() -> bool;  // whether the game has an online session, so tests must not start
-
 }  // namespace bsr

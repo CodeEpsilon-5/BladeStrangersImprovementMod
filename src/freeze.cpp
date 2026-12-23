@@ -12,7 +12,7 @@
 #include "addresses.h"
 #include "lock.h"
 #include "log.h"
-#include "online.h"
+#include "match_session.h"
 #include "pointer.h"
 
 namespace bsr {

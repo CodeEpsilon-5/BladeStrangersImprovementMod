@@ -73,6 +73,7 @@ constexpr uint32_t kCrtAbort = 0x3FEFF5;  // abort(): dlmalloc calls it on a bad
 // CRT heap: handle set during CRT startup; game.exe's imports for it.
 constexpr uint32_t kCrtHeapHandle = 0x5F0838;
 constexpr uint32_t kIatGlobalAlloc = 0x44E18C;
+constexpr uint32_t kMainHeapSize = 0x6000000;  // the first of WinMain's four big GlobalAlloc calls, at 0x69B01C
 constexpr uint32_t kIatGlobalFree = 0x44E190;
 constexpr uint32_t kIatHeapAlloc = 0x44E084;
 constexpr uint32_t kIatHeapFree = 0x44E088;
@@ -188,6 +189,13 @@ constexpr uint32_t kStreamBufferRoom = 0x418;  // inputs that fit
 constexpr uint32_t kStreamBufferHeader = 0x18, kStreamInputSize = 40;
 constexpr uint32_t kStreamBufferOwner = 0x08;  // in there: the RMemBlock that frees it
 constexpr uint32_t kStreamStep = 0x1A78F0;  // thiscall(NetPlayManager, session), uses up a reference
+// The matches and rooms that NetPlayManager takes part in, and what the network thread tells it.
+constexpr uint32_t kOnConnection = 0x1A0A20;  // thiscall(NetPlayManager, event)
+constexpr uint32_t kSessionList = 0x104, kSessionCount = 0x124;  // -> pairs of pointers, the second one to the session
+constexpr uint32_t kSessionListLock = 0x328;  // CRITICAL_SECTION
+constexpr uint32_t kSessionId = 0x88;         // Steam lobby id
+constexpr uint32_t kEventKind = 0, kEventSessionId = 8;
+constexpr uint32_t kEventConnected = 1, kEventDisconnected = 2;
 constexpr uint32_t kMemBlockDelete = 0x2A4050;  // fastcall(memory of an RMemBlock)
 constexpr uint32_t kMemBlocksInUse = 0x61DF9C;
 constexpr uint32_t kMatchPointer = 0x9F4;  // GameApp

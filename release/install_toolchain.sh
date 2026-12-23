@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs what make_release.sh needs on Ubuntu 24.04. The compiler and its libraries have fixed versions,
-# because other versions would give a different winmm.dll.
+# because other versions would give different DLLs.
 set -eu
 SUDO=
 [ "$(id -u)" = 0 ] || SUDO=sudo

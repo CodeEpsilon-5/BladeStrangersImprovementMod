@@ -2,9 +2,8 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include "addresses.h"
+#include "hook.h"
 #include "log.h"
 #include "pointer.h"
 
@@ -52,11 +51,7 @@ namespace bsr {
 
 auto ButtonsInit(ButtonFilter filter) -> bool {
     g_filter = filter;
-    void* target = AsPointer<void*>(Rva(addr::kReadButtons));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&bsr_read_buttons_hook), &bsr_read_buttons_orig);
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("buttons: hook failed: %s", MH_StatusToString(status));
-    return status == MH_OK;
+    return HookAddress(addr::kReadButtons, reinterpret_cast<void*>(&bsr_read_buttons_hook), &bsr_read_buttons_orig, "buttons");
 }
 
 auto PlayerDevice(int player) -> uintptr_t {

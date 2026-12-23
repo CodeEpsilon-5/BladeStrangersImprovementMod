@@ -5,10 +5,8 @@
 namespace bsr {
 
 // Gives the engine's big heaps memory that the system watches for writes, so a save can ask
-// "which pages changed?" instead of comparing 200 MB. Must run before the engine starts;
-// only touches the import table, so it is safe in DllMain. `before_heaps` runs once, right
-// before the engine gets its first big heap: the code is decrypted and nothing uses it yet.
-auto WatchedMemoryInit(void (*before_heaps)()) -> bool;
+// "which pages changed?" instead of comparing 200 MB. Must run before the engine makes its heaps.
+auto WatchedMemoryInit() -> bool;
 // For the log: how that went.
 void LogWatchedMemory();
 

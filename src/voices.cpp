@@ -2,11 +2,10 @@
 
 #include <windows.h>
 
-#include <MinHook.h>
-
 #include <algorithm>
 
 #include "addresses.h"
+#include "hook.h"
 #include "log.h"
 #include "pointer.h"
 #include "rtti.h"
@@ -49,12 +48,7 @@ auto __fastcall LinePlayingHook(uint32_t fighter, void* edx) -> int {
 
 auto LineWaitInit(uint32_t& (*tick_counter)()) -> bool {
     g_tick_counter = tick_counter;
-    void* target = AsPointer<void*>(Rva(addr::kLinePlaying));
-    MH_STATUS status = MH_CreateHook(target, reinterpret_cast<void*>(&LinePlayingHook),
-                                     reinterpret_cast<void**>(&g_orig_line_playing));
-    if (status == MH_OK) status = MH_EnableHook(target);
-    if (status != MH_OK) Log("voices: hook failed: %s", MH_StatusToString(status));
-    return status == MH_OK;
+    return HookGame(addr::kLinePlaying, &LinePlayingHook, &g_orig_line_playing, "voices");
 }
 void FixedLineWait(bool enabled) { g_fixed_wait = enabled; }
 auto CurrentLineWait() -> LineWait& { return g_wait; }

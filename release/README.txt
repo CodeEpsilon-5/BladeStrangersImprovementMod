@@ -1,4 +1,4 @@
-Blade Strangers Improvement Mod (BSIM) @VERSION@
+Blade Strangers Improvement Mod (BSIM) @VERSION@, rollback @ROLLBACK@
 Rollback netcode, rematches and more for the Steam version of Blade Strangers
 By CodeEpsilon-5
 
@@ -27,17 +27,21 @@ INSTALL
 
 1. Close the game.
 2. In Steam, right-click Blade Strangers > Manage > Browse local files.
-3. Copy winmm.dll and bsrollback.ini into that folder, next to game.exe.
+3. Copy winmm.dll, bsrollback.ini and the bsim folder into that folder, next to game.exe.
 4. Linux and Steam Deck only: right-click the game > Properties > General > Launch Options, and enter
    WINEDLLOVERRIDES="winmm=n,b" %command%
 5. Start the game and press F1. The mod's menu should open.
 
-To update, replace winmm.dll. To uninstall, delete winmm.dll and bsrollback.ini, and clear the launch option.
+To update, replace winmm.dll and the bsim folder. To uninstall, delete winmm.dll, bsrollback.ini and the
+bsim folder, and clear the launch option.
+
+Without bsim\bsim_rollback.dll, the rest of the mod still works, but online matches use the game's own netcode.
 
 
 PLAY ONLINE
 
-- Both fighters need the mod, in compatible versions. The Lobby tab of the menu (F1) shows who has it.
+- Both fighters need the mod, with rollback versions that work together. The Lobby tab of the menu (F1) shows
+  who has it and whose rollback works with yours.
 - Play in a room or a lobby as usual. Rollback starts by itself.
 - Input delay (Netplay tab): higher means fewer and shorter rollbacks, lower means a faster response.
   It only affects your side, and you can change it during a match. The default is 2 frames.
@@ -48,28 +52,30 @@ PLAY ONLINE
 
 WHAT HAS BEEN TESTED
 
-This version was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches (six
-rounds) with rollback, two of them rematches, at a ping of about 90 to 100 ms, without a desync. After the last
-match, the game crashed on the Windows PC (see the known problems below).
+This version hasn't been played yet. Use version 0.4.8 for now, unless you want to help test this one.
 
-Version 0.4.7 was played the same way, without a desync or a crash. So were versions 0.4.5 and 0.4.3, with a
-Windows PC with Intel graphics at a ping of about 30 to 40 ms. Before that, a test build was played by three
-people on Linux, with one of them watching each round.
+Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
+(six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the
+game crashed on the Windows PC. Versions 0.4.7, 0.4.5 and 0.4.3 were played without a desync or a crash, the last
+two with a Windows PC with Intel graphics at 30 to 40 ms. Before that, a test build was played by three people on
+Linux, with one of them watching each round.
+
+New since then:
+- The rollback is a DLL of its own, which winmm.dll loads.
+- A fix for that crash. It is a bug of the game itself: it could happen when both players left a match at almost
+  the same time.
 
 Nobody has tested these with any version, as far as we know:
 - The Steam Deck.
 - Rollback with AMD graphics.
 - Slower PCs. They may stutter during rollbacks. The game has 16.7 ms for each frame. The slowest one on
-  Windows took 8.3 ms with this version, but 16.9 ms with earlier ones.
+  Windows took 8.3 ms with version 0.4.8, but 16.9 ms with earlier ones.
 - Connections with a ping well above 100 ms.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.
 - Two spectators at the same time.
 
 Known problems:
-- The game can crash right after a match, when both players leave at almost the same time. That was seen once,
-  after the last match. The cause is in the game's own network code, and earlier versions of the mod can crash
-  there too. A fix is planned for a later version.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.
 - A match followed by a rematch skips the result screen, so the game's own win and loss records
@@ -90,7 +96,7 @@ CHECK YOUR DOWNLOAD (OPTIONAL)
 The release files are built on GitHub from the public source, at
 https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod. To check that yours is one of them, install the
 GitHub CLI (cli.github.com), sign in with "gh auth login", and run this in the folder with the zip:
-gh attestation verify bsim-@VERSION@.zip -R CodeEpsilon-5/BladeStrangersImprovementMod
+gh attestation verify @NAME@.zip -R CodeEpsilon-5/BladeStrangersImprovementMod
 
 
 CONTRIBUTE
@@ -109,9 +115,9 @@ Public License, version 3, as published by the Free Software Foundation. It come
 WARRANTY. The license is in LICENSE.txt. LICENSE-EXCEPTION.txt adds a permission to combine the mod with
 Blade Strangers and share the result.
 
-The source code of this version is in bsim-@VERSION@-source.zip, which is offered in the same place
+The source code of this version is in @NAME@-source.zip, which is offered in the same place
 as this download. If you pass the mod on, pass on the source as well, and keep the three
 license files.
 
-winmm.dll contains GekkoNet, zpp::bits, MinHook, Dear ImGui and other libraries. Their notices and
+The DLLs contain GekkoNet, zpp::bits, MinHook, Dear ImGui and other libraries. Their notices and
 licenses are in LICENSES.txt.

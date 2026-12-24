@@ -33,8 +33,8 @@ README.txt for how to report them.
 
 **Known issues,** both seen once:
 
-- On a Windows PC, the game crashed as it started. An antivirus program may have blocked a part of the mod. This is
-  still being looked into.
+- On a Windows PC, the game crashed as it started. An antivirus program may have blocked a part of the mod, but
+  that isn't certain. README.txt says what to do then.
 - On another Linux PC, the game crashed at the start of a round, before rollback began. The likely cause is a damaged
   game file, because Steam then replaced files there. If this happens to you, let Steam verify the game's files.
 

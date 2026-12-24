@@ -346,7 +346,8 @@ void ExtensionSettings(uint32_t extension) {
 void ExtensionEntries(const BsimList& list) {
     constexpr uint32_t kMostEntries = 100000;
     constexpr float kRows = 8;
-    const auto count = static_cast<int>(std::min(list.count(), kMostEntries));
+    const uint32_t entries = list.count();
+    const int count = entries <= kMostEntries ? static_cast<int>(entries) : 0;  // more is a mistake, like -1
     ImGui::TextUnformatted(list.label);
     if (count == 0) {
         ImGui::TextDisabled("%s", list.empty != nullptr ? list.empty : "Empty");

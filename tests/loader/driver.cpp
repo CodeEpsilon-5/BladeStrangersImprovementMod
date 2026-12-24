@@ -401,6 +401,11 @@ void Lists(HWND window) {
     Click(window, 200, 160);
     CHECK(chosen() == 3);
     Picture("many-list-long.ppm");
+    fill(uint32_t(-1));  // a mistake
+    Frames(3);
+    named();
+    Frames(1);
+    CHECK(named() == 0);
     fill(1);  // the chosen one is gone
     Frames(3);
     Picture("many-list-gone.ppm");

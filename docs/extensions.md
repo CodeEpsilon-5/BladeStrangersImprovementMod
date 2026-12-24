@@ -302,6 +302,7 @@ constexpr auto kLists = std::to_array<BsimList>({
   **don't read files or folders in them**, and in `choose` only remember the entry. Act on it in `around_tick`.
 - If another thread fills your list, hand the result over in `around_tick`. The entries must not change between `count`
   and the last `name` of the same frame.
+- `count` may be up to 100,000. Anything above that counts as a mistake, and the list then shows no entries.
 - `name` is only called for the rows that show. The text has to stay valid until the next call, so one buffer is enough.
 - `chosen` is the entry to highlight, or -1. If entries are added or removed, keep it on the right one yourself.
 - `choose` is called for each click, also on the highlighted entry.
@@ -384,7 +385,7 @@ Saving into a slot that is in use replaces it. It then counts as the newest save
   save.
 - **Time:** a save took 2 to 5 ms on our Linux test PC, and 15 to 40 ms where the system can't tell which memory was
   written. So don't save on every tick. Once a second is fine.
-- Switching the extension off empties its slots.
+- Switching the extension off empties its slots. Their memory still counts towards the 64 MB until the round is over.
 - With a `bsim_rollback.dll` before 0.5.2, both return `kNoRollback`.
 
 ## What `winmm.dll` offers

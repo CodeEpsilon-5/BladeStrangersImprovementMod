@@ -292,13 +292,36 @@ void Checkbox(const char* label, std::atomic<bool>& value) {
     SettingsSave();
 }
 
+// A setting that is a list of names.
+void ExtensionList(SettingPlace place, const BsimSetting& setting, const char* const* names) {
+    const int now = ExtensionSetting(place);
+    if (!ImGui::BeginCombo(setting.label, names[now - setting.lowest], ImGuiComboFlags_HeightLargest)) {
+        return;
+    }
+    for (int value = setting.lowest; value <= setting.highest; ++value) {
+        ImGui::PushID(value);  // two may have the same name
+        if (ImGui::Selectable(names[value - setting.lowest], value == now) && value != now) {
+            ChangeExtensionSetting(place, value);
+            SaveExtensionSettings(place.extension);
+        }
+        if (value == now) {
+            ImGui::SetItemDefaultFocus();
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndCombo();
+}
+
 // The settings of an extension, in the order of its list.
 void ExtensionSettings(uint32_t extension) {
     const BsimExtension* offers = ActiveExtension(extension);
     for (uint32_t i = 0; i < offers->setting_count; ++i) {
         const BsimSetting& setting = offers->settings[i];
         int value = ExtensionSetting({.extension = extension, .setting = i});
-        if (setting.format != nullptr) {
+        const char* const* names = ExtensionSettingNames({.extension = extension, .setting = i});
+        if (names != nullptr) {
+            ExtensionList({.extension = extension, .setting = i}, setting, names);
+        } else if (setting.format != nullptr) {
             if (ImGui::SliderInt(setting.label, &value, setting.lowest, setting.highest, setting.format, ImGuiSliderFlags_AlwaysClamp)) {
                 ChangeExtensionSetting({.extension = extension, .setting = i}, value);
             }

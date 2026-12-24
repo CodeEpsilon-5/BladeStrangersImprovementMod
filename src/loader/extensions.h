@@ -39,6 +39,8 @@ struct SettingPlace {
     uint32_t setting;
 };
 auto ExtensionSetting(SettingPlace place) -> int32_t;
+// The names for its numbers, from `lowest` to `highest`, or null if it is a checkbox or a slider.
+auto ExtensionSettingNames(SettingPlace place) -> const char* const*;
 void ChangeExtensionSetting(SettingPlace place, int32_t value);
 void SaveExtensionSettings(uint32_t extension);
 

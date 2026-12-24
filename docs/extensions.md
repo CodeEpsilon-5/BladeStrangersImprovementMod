@@ -5,7 +5,7 @@ This guide says how an extension is built up and what it can use.
 [bsim_extension.h](../src/shared/bsim_extension.h) is the interface itself. If the two differ, the header is right, and
 please report it.
 
-**Interface version: 2** (needs `winmm.dll` 0.6.0)
+**Interface version: 2** (needs `winmm.dll` 0.6.0, and 0.6.1 for [lists of names](#lists-of-names))
 
 To install an extension, players put its DLL into `bsim\extensions\`, next to `game.exe`. The Extensions tab of the menu
 (F1) lists every DLL there, says why one isn't loaded, and has a switch for each.
@@ -19,7 +19,7 @@ To install an extension, players put its DLL into `bsim\extensions\`, next to `g
 | Extensions that only run offline, like training tools | Switched off before anything online | |
 | Saving and loading the match | One save, offline, for the round it was made in | More than one save: undecided |
 | Extensions that change how online fights play out | Refused, always | Allowed if both players have the same ones switched on. See [the gameplay flag](#the-gameplay-flag) |
-| Menu | A tab with a list of settings | Drawing a tab yourself: undecided |
+| Menu | A tab with checkboxes, sliders and dropdown lists | Drawing a tab yourself: undecided |
 
 Planned parts can still change.
 
@@ -31,6 +31,7 @@ Planned parts can still change.
 | Code that `winmm.dll` and extensions both use | `src/shared/` |
 | The loader's side: checking the file, loading, settings, menu | `src/loader/extension_file.h`, `extensions.*`, `menu.*` |
 | The rollback's side, as a real example | `src/extensions/rollback/rollback_main.cpp`, `rollback_link.*` |
+| A small example, with dropdown lists | `src/extensions/display/` |
 
 An extension never includes anything from `src/loader/` or from another extension. Each DLL gets its own copy of the
 code in `src/shared/`, so that code can't hold state that they would have to share.
@@ -168,6 +169,7 @@ extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> 
 | `set_active` | [Switches it on and off](#switching-on-and-off). Required for `kAnytime`, null for `kRestart` |
 | `tab` | The name of its tab in the menu, which it gets if it has settings. Null uses the id |
 | `settings`, `setting_count` | [Its settings](#settings), or null and 0 |
+| `choices`, `choice_count` | [Names](#lists-of-names) for the numbers of some settings, or null and 0 |
 | `around_tick` | [Runs in place of each tick](#ticks) of the game |
 | `connection`, `save_match`, `load_match` | Only for the rollback |
 | `describe_memory` | Logs what the extension knows about an address during a crash. Any thread, also while it is switched off |
@@ -239,12 +241,34 @@ menu and saves them.
 - `standard` is used if the ini has no value.
 - `note` is a line of text under the setting, or null.
 - `set` is called once for every setting before the extension starts, then each time the player changes one. During a
-  drag of a slider, that is on every step.
+  drag of a slider, that is on every step. It runs while the menu is drawn, in the middle of a frame. So only remember
+  the value there, and change the game or its window in `around_tick`, before `run_tick`.
 - `key` is what players have in their ini, so don't rename it later.
 - The settings are in the section `[extension.<id>]` of the ini. The rollback keeps its older section, `[netplay]`.
 
 Settings are whole numbers. Keep all text to plain ASCII, because the ini and the menu don't have more. An extension can
 keep anything else in its own section of the file at `ini_path`, but then has to read and write it itself.
+
+### Lists of names
+
+With `winmm.dll` 0.6.1 or later, a setting can be a dropdown list. It stays a whole number from `lowest` to `highest`,
+and `choices` names each of them:
+
+```cpp
+constexpr auto kSpeedNames = std::to_array<const char*>({"Slow", "Normal", "Fast"});  // for 0, 1 and 2
+constexpr auto kChoices = std::to_array<BsimChoices>({
+    {.key = "speed", .names = kSpeedNames.data(), .name_count = kSpeedNames.size()},
+});
+```
+
+`BsimLoad` then sets the fields `choices` and `choice_count` to that list, as it does with the settings.
+
+- `key` is the one of the setting. `name_count` has to be `highest - lowest + 1`. If a key fits no setting, appears twice,
+  or a name is missing or empty, the extension is left out.
+- The names are fixed once `BsimLoad` returns, and have to stay valid until the game closes.
+- The ini has the number, not the name. So don't change later what a number means. If the list depends on the PC, like
+  its monitors, the same number can mean something else the next time, so be ready for one that doesn't fit.
+- Older versions of `winmm.dll` ignore `choices`. Set `format` too, like `"%d"`, and they show a slider.
 
 The section `[extensions]` has the switches: 1 is on, 0 is off, and 2 stays behind if the game crashed while the
 extension was starting.
@@ -356,7 +380,7 @@ the log and the menu. Interface 1 was only in version 0.5.0, for the rollback.
   they start with their size. An older extension keeps working, and fields that it doesn't know count as zero. An
   extension that uses a newer field of `BsimCore` first has to check that `core->size` reaches past it.
 - **Everything else needs a new number:** removing, moving or changing a field, giving one another meaning, or any
-  change to `BsimSetting`, `BsimPeer` or `BsimConnection`, which have no size.
+  change to `BsimSetting`, `BsimChoices`, `BsimPeer` or `BsimConnection`, which have no size.
 
 A new number means that every extension has to be built again, so avoid it if a new field will do.
 

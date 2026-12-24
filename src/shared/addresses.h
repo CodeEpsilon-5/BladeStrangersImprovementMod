@@ -151,6 +151,9 @@ constexpr uint32_t kIatGlGenTextures = 0x44E2D8;
 constexpr uint32_t kIatTimeGetTime = 0x44E3D4;
 constexpr uint32_t kIatSwapBuffers = 0x44E00C;
 constexpr uint32_t kIatGlDeleteTextures = 0x44E2C8;
+constexpr uint32_t kIatGlGetError = 0x44E22C;
+constexpr uint32_t kIatWglGetProcAddress = 0x44E254;
+constexpr uint32_t kIatGlGetFloat = 0x44E2BC;
 constexpr uint32_t kIatGlTexImage2D = 0x44E2CC;
 constexpr uint32_t kIatGlTexSubImage2D = 0x44E2C4;
 

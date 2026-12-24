@@ -77,9 +77,10 @@ WHAT HAS BEEN TESTED
 The page of each release says how it was tested:
 https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases
 
-This version was played online between a Steam Deck and a Linux PC with NVIDIA graphics: two matches (four
-rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. It hasn't
-been played on Windows yet.
+This version was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
+(seven rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash during
+them. The Steam Deck drew about 41 frames per second instead of 60, and the cause isn't known yet. This version
+hasn't been played on Windows yet.
 
 Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
 (six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the

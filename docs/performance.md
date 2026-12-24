@@ -60,14 +60,15 @@ the lowest and highest of all rounds.
 | 0.4.7 | Windows, NVIDIA graphics | 90 to 100 ms | 1.3 to 1.5 ms | 5.1 to 5.9 ms | 16.9 ms |
 | 0.4.8 | Windows, NVIDIA graphics | 90 to 100 ms | 1.2 to 1.3 ms | 3.8 to 4.3 ms | 8.3 ms |
 | 0.5.0 | Steam Deck, limited to 8 W | about 40 ms | 1.4 ms | 3.5 to 6.2 ms (only 8 rollbacks) | 6.9 ms |
+| 0.5.0 | Steam Deck, limited to 15 W | about 40 ms | 1.3 to 1.4 ms | 4.0 to 5.1 ms (only 8 rollbacks) | 5.8 ms |
 | 0.4.3 | Linux, NVIDIA graphics | 30 to 40 ms | 0.7 to 0.8 ms | 2.5 to 3.1 ms | 6.8 ms |
 | 0.4.5 | Linux, NVIDIA graphics | 30 to 40 ms | 0.8 ms | 3.0 to 3.3 ms | 6.8 ms |
 | 0.4.7 | Linux, NVIDIA graphics | 90 to 100 ms | 0.8 to 1.0 ms | 2.2 to 2.5 ms | 8.4 ms |
 | 0.4.8 | Linux, NVIDIA graphics | 90 to 100 ms | 1.0 to 1.1 ms | 2.6 to 2.8 ms | 9.3 ms |
 | 0.5.0 | Linux, NVIDIA graphics | about 40 ms | 0.8 to 0.9 ms | 2.4 to 2.6 ms | 9.2 ms |
 
-Each row is one evening with four to six rounds, so small differences mean little. Compare only rows of the same PC, and
-keep in mind that a higher ping causes more and longer rollbacks.
+Each row has three to seven rounds of one evening, so small differences mean little. Compare only rows of the same PC,
+and keep in mind that a higher ping causes more and longer rollbacks.
 
 So far:
 
@@ -75,9 +76,9 @@ So far:
   minimum would drop frames in many rollbacks.
 - The PC with Intel graphics is the slowest one we measured. That was before 0.4.7 and 0.4.8 made rollbacks faster on
   Windows, and it hasn't been measured again.
-- On the Steam Deck, all ticks stayed far under 16.7 ms. It only had 8 rollbacks in four rounds though, so it still needs
-  a match with a higher ping. It drew about 40 frames per second instead of 60. The power limit of 8 W is the likely
-  reason, but nobody has measured it without the limit.
+- On the Steam Deck, all ticks stayed far under 16.7 ms. It only had 16 rollbacks in seven rounds though, so it still
+  needs a match with a higher ping. It drew about 41 frames per second instead of 60, with a power limit of 8 W and also
+  with 15 W. We don't know the cause yet.
 - 0.5.0 hasn't been measured on Windows.
 
 ## How to measure

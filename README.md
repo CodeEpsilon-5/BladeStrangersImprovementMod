@@ -67,6 +67,8 @@ The mod is `winmm.dll` and its extensions, and each has its own version:
   `src/extensions/rollback/rollback_version.h`. Other extensions go into the same folder.
 - **`bsim/extensions/bsim_display.dll`** has settings for the window: its size, its frame and its monitor. Its version is
   in `src/extensions/display/display_version.h`. It is new, and not part of the releases yet.
+- **`bsim/extensions/bsim_drawing.dll`** makes the game wait less for the graphics driver. Its version is in
+  `src/extensions/drawing/drawing_version.h`. It isn't part of the releases yet either.
 
 A release has the first two, and its tag names both, winmm.dll first: `v0.5.0+v0.5.0`. If only one of them changed, the other is
 the same file as before. `src/shared/bsim_extension.h` is the link between them. It has a version of its own, and any
@@ -83,6 +85,7 @@ The source is sorted by the DLL it goes into:
 | `src/loader/` | `winmm.dll`: loads the mod, and everything that also works without rollback |
 | `src/extensions/rollback/` | `bsim_rollback.dll`: the rollback netcode |
 | `src/extensions/display/` | `bsim_display.dll`: size, frame and monitor of the game's window |
+| `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver. Not in the releases yet |
 | `src/shared/` | What more than one DLL uses. Each has its own copy of it |
 
 A new extension gets its own folder in `src/extensions/`. [docs/extensions.md](docs/extensions.md) is the guide for
@@ -131,6 +134,14 @@ writing one, and says what the loader can't do yet.
 |---|---|
 | `display_main.cpp` | All of `bsim_display.dll`: its settings, and moving the window between two ticks |
 | `window_place.h` | Works out where the window goes |
+
+**`src/extensions/drawing/`**
+
+| File | What |
+|---|---|
+| `drawing_main.cpp` | Entry of `bsim_drawing.dll`, and its settings |
+| `driver_questions.*` | Stands between the game and the graphics driver, and answers repeated questions itself |
+| `driver_answers.h` | Remembers the answers, and when they stop being right |
 
 **`src/shared/`**
 

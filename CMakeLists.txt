@@ -45,9 +45,9 @@ option(BSR_TESTS "Build the test tools into the DLL" ON)
 option(BSR_LINT "Stricter compiler warnings for the files in src/" OFF)
 
 # winmm.dll and its extensions. winmm.dll (src/loader) loads the mod and has everything that also works without
-# rollback. The rollback (src/extensions/rollback) and the display settings (src/extensions/display) are extensions in
-# the bsim/extensions folder. src/shared/bsim_extension.h is the link between them, and nothing else. Files in
-# src/shared can be in all of them.
+# rollback. The rollback, the display settings and the faster drawing (src/extensions) are extensions in the
+# bsim/extensions folder. src/shared/bsim_extension.h is the link between them, and nothing else. Files in src/shared
+# can be in all of them.
 set(BOTH_SOURCES
     src/shared/log.cpp
     src/shared/match_session.cpp
@@ -102,6 +102,10 @@ add_library(bsim_display SHARED
     src/shared/log.cpp
     src/shared/match_session.cpp
     src/extensions/display/display_main.cpp)
+add_library(bsim_drawing SHARED
+    src/shared/log.cpp
+    src/extensions/drawing/drawing_main.cpp
+    src/extensions/drawing/driver_questions.cpp)
 if(BSR_TESTS)
     target_sources(bsrollback PRIVATE
         src/loader/input_log.cpp
@@ -116,14 +120,15 @@ if(BSR_TESTS)
 endif()
 target_link_libraries(bsrollback PRIVATE minhook opengl32 gdi32 bcrypt)
 target_link_libraries(bsim_rollback PRIVATE GekkoNet)
+target_link_libraries(bsim_drawing PRIVATE opengl32)
 target_include_directories(bsrollback PRIVATE ${imgui_SOURCE_DIR})
 target_compile_definitions(bsrollback PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
     IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 # The output must be called winmm.dll so game.exe loads it.
 set_target_properties(bsrollback PROPERTIES OUTPUT_NAME winmm PREFIX "")
-set_target_properties(bsim_rollback bsim_display PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim/extensions)
+set_target_properties(bsim_rollback bsim_display bsim_drawing PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim/extensions)
 
-foreach(dll bsrollback bsim_rollback bsim_display)
+foreach(dll bsrollback bsim_rollback bsim_display bsim_drawing)
     # Not each other's folders, so that neither can include a header of the other by accident.
     target_include_directories(${dll} PRIVATE src/shared)
     target_compile_definitions(${dll} PRIVATE BSR_TESTS=$<BOOL:${BSR_TESTS}>)
@@ -137,7 +142,7 @@ endforeach()
 if(BSR_LINT)
     # Only our own files: the libraries' headers count as system headers, which give no warnings.
     set(own_sources)
-    foreach(dll bsrollback bsim_rollback bsim_display)
+    foreach(dll bsrollback bsim_rollback bsim_display bsim_drawing)
         get_target_property(sources ${dll} SOURCES)
         list(APPEND own_sources ${sources})
     endforeach()

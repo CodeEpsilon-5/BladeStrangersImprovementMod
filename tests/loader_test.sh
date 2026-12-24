@@ -3,7 +3,7 @@
 # Usage: loader_test.sh <decrypted game.exe> <build folder> [output folder]
 # Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off,
 # many extensions at once with files that must be left out, one that crashes the game while it starts, and damaged
-# hitbox data, and the display settings. The pictures of the menu in the output folder are for looking at.
+# hitbox data, and the display settings together with the faster drawing. The pictures of the menu in the output folder are for looking at.
 # The build needs -DBSR_TESTS=OFF: test builds have one more tab, which moves what the test clicks on, and their probes
 # can take a function that one of the test's extensions hooks.
 # Needs mingw-w64, python3, Xvfb and Wine with 32-bit programs and OpenGL.
@@ -67,7 +67,7 @@ for CASE in normal missing blocked refused broken older newer off many crash cra
         normal) cp "$ROLLBACK" "$E/" ;;
         off) cp "$ROLLBACK" "$E/"; printf '[general]\nstate=0\n' >> "$D/bsrollback.ini" ;;
         missing) cp "$ROLLBACK" "$D/bsim/" ;;
-        display) cp "$ROLLBACK" "$BUILD/bsim/extensions/bsim_display.dll" "$E/"
+        display) cp "$ROLLBACK" "$BUILD/bsim/extensions/bsim_display.dll" "$BUILD/bsim/extensions/bsim_drawing.dll" "$E/"
             printf '[extension.display]\nsize=2\nsharp=1\n' >> "$D/bsrollback.ini" ;;
         many) cp "$ROLLBACK" "$O"/dlls/* "$E/" ;;
         crash) cp "$ROLLBACK" "$O/crash.dll" "$E/" ;;

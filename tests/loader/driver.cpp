@@ -246,12 +246,54 @@ void GameFullscreen(bool on) {
     g_display[addr::kDisplayFullscreen] = on;
 }
 
+// The game's way to get OpenGL functions, so that bsim_drawing.dll answers instead of the driver, and the driver's own.
+template <class T>
+T Gl(const char* name, bool game = true) {
+    const auto get = game ? At<decltype(&wglGetProcAddress)>(Game(addr::kIatWglGetProcAddress)) : &wglGetProcAddress;
+    return reinterpret_cast<T>(reinterpret_cast<void*>(get(name)));
+}
+constexpr GLenum kFramebuffer = 0x8D40, kComplete = 0x8CD5, kColor = 0x8CE0;
+using CheckFn = GLenum(WINAPI*)(GLenum);
+using BindFn = void(WINAPI*)(GLenum, GLuint);
+using GenFn = void(WINAPI*)(GLsizei, GLuint*);
+using AttachFn = void(WINAPI*)(GLenum, GLenum, GLenum, GLuint, GLint);
+
+// A picture of a fixed size like the game's, for effects. Its framebuffer is made once and used again later.
+GLuint g_framebuffer;
+void MakeFramebuffer() {
+    GLuint texture;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1280, 720, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    Gl<GenFn>("glGenFramebuffers")(1, &g_framebuffer);
+    Gl<BindFn>("glBindFramebuffer")(kFramebuffer, g_framebuffer);
+    CHECK(Gl<CheckFn>("glCheckFramebufferStatus")(kFramebuffer) != kComplete);  // nothing is attached
+    Gl<AttachFn>("glFramebufferTexture2D")(kFramebuffer, kColor, GL_TEXTURE_2D, texture, 0);
+    CHECK(Gl<CheckFn>("glCheckFramebufferStatus")(kFramebuffer) == kComplete);
+    Gl<BindFn>("glBindFramebuffer")(kFramebuffer, 0);
+}
+// Whether what bsim_drawing.dll remembers is still what the driver says.
+bool AnswersStillRight() {
+    bool right = glGetError() == GL_NO_ERROR;
+    for (const GLuint framebuffer : {g_framebuffer, GLuint(0)}) {
+        Gl<BindFn>("glBindFramebuffer")(kFramebuffer, framebuffer);
+        const GLenum answer = Gl<CheckFn>("glCheckFramebufferStatus")(kFramebuffer);
+        right = right && answer == kComplete && answer == Gl<CheckFn>("glCheckFramebufferStatus", false)(kFramebuffer);
+    }
+    return right;
+}
+
 // bsim_display.dll, on a screen with 1920x1080. The ini has a size of 1600x900.
 void Display(HWND window) {
     const auto saved = [](const char* key) { return GetPrivateProfileIntA("extension.display", key, 99, ".\\bsrollback.ini"); };
     CHECK(Logged("display: Windows doesn't scale the picture"));
+    MakeFramebuffer();
+    CHECK(Logged("drawing: answers for glCheckFramebufferStatus") && AnswersStillRight());
     Place place = PlaceNow();
     CHECK(place.width == 1600 && place.height == 900 && place.frame);
+    CHECK(AnswersStillRight());
     Click(window, 380, 74);
     Click(window, 200, 107);
     Picture("display-list.ppm");
@@ -268,8 +310,9 @@ void Display(HWND window) {
     for (int i = 0; i < 2; ++i) {
         GameFullscreen(true);
         CHECK((PlaceNow() == Place{0, 0, 1920, 1080, false}));
+        CHECK(AnswersStillRight());
         GameFullscreen(false);
-        CHECK(PlaceNow() == borderless);
+        CHECK(PlaceNow() == borderless && AnswersStillRight());
     }
     // Not in an online match.
     static uint8_t net[0x6000];

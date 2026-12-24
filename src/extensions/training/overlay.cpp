@@ -52,24 +52,24 @@ auto IsMainBox(BoxKind kind) -> bool {
 using Matrix = std::array<std::array<float, 4>, 4>;  // rows
 
 // Where the camera of the fighters shows a place. Nothing if it is behind the camera.
-auto OnScreen(const Matrix& camera, const Canvas& canvas, const std::array<float, 3>& place) -> std::optional<Point> {
+auto OnScreen(const Matrix& camera, const std::array<float, 3>& place) -> std::optional<Point> {
     const auto times = [&](const std::array<float, 4>& row) -> float {
         return (row[0] * place[0]) + (row[1] * place[1]) + (row[2] * place[2]) + row[3];
     };
     const float depth = times(camera[3]);
     if (depth <= 0) { return std::nullopt; }
     return Point{
-        .x = ((times(camera[0]) / depth) + 1) / 2 * canvas.width(),
+        .x = ((times(camera[0]) / depth) + 1) / 2 * Canvas::kWidth,
         .y = (1 - (times(camera[1]) / depth)) / 2 * Canvas::kHeight,
     };
 }
 
-void DrawBox(const Canvas& canvas, const Matrix& camera, const Box& box) {
+void DrawBox(const Matrix& camera, const Box& box) {
     const auto& [middle_x, middle_y, middle_z] = box.center;
     const float half_width = box.half_size[0];
     const float half_height = box.half_size[1];
-    const auto top_left = OnScreen(camera, canvas, {middle_x - half_width, middle_y + half_height, middle_z});
-    const auto bottom_right = OnScreen(camera, canvas, {middle_x + half_width, middle_y - half_height, middle_z});
+    const auto top_left = OnScreen(camera, {middle_x - half_width, middle_y + half_height, middle_z});
+    const auto bottom_right = OnScreen(camera, {middle_x + half_width, middle_y - half_height, middle_z});
     if (!top_left || !bottom_right) { return; }
     Color color = BoxColor(box.kind);
     Outline(*top_left, *bottom_right, kBoxLine, color);
@@ -79,7 +79,7 @@ void DrawBox(const Canvas& canvas, const Matrix& camera, const Box& box) {
     }
 }
 
-void DrawBoxes(const Canvas& canvas, const BoxList& list, bool other_boxes) {
+void DrawBoxes(const BoxList& list, bool other_boxes) {
     const auto camera = *AsPointer<const uint32_t*>(Rva(addr::kFightCameraPtr));
     if (camera == 0) { return; }
     const Matrix& matrix = *AsPointer<const Matrix*>(camera + addr::kCameraMatrix);
@@ -90,7 +90,7 @@ void DrawBoxes(const Canvas& canvas, const BoxList& list, bool other_boxes) {
     for (const BoxKind kind : kOrder) {
         if (!other_boxes && !IsMainBox(kind)) { continue; }
         for (const Box& box : std::span(list.boxes).first(list.count)) {
-            if (box.kind == kind) { DrawBox(canvas, matrix, box); }
+            if (box.kind == kind) { DrawBox(matrix, box); }
         }
     }
 }
@@ -202,8 +202,8 @@ auto MoveText(const FrameMeter& meter, size_t fighter) -> std::string {
     return text;
 }
 
-void DrawMeter(const Canvas& canvas, const FrameMeter& meter) {
-    const Point corner = {.x = (canvas.width() - kMeterWidth) / 2, .y = kMeterTop};
+void DrawMeter(const FrameMeter& meter) {
+    const Point corner = {.x = (Canvas::kWidth - kMeterWidth) / 2, .y = kMeterTop};
     const float bottom = corner.y + kRowStep + kCellHeight;
     Fill({.x = corner.x - kMargin, .y = corner.y - kTextGap - kMargin},
                 {.x = corner.x + kMeterWidth + kMargin, .y = bottom + kTextGap + kMargin}, kPanel);
@@ -214,10 +214,10 @@ void DrawMeter(const Canvas& canvas, const FrameMeter& meter) {
 }
 
 // At the top edge, where the game shows nothing.
-void DrawKeys(const Canvas& canvas) {
+void DrawKeys() {
     constexpr float kSize = 13;
     const float width = TextWidth(kSize, kKeyHelp);
-    const float left = (canvas.width() - width) / 2;
+    const float left = (Canvas::kWidth - width) / 2;
     Fill({.x = left - kMargin, .y = 0}, {.x = left + width + kMargin, .y = kSize + 2}, kPanel);
     Write({.x = left, .y = 1}, kSize, kWhite, kKeyHelp);
 }
@@ -230,14 +230,14 @@ void DrawOverlay(HDC device_context, const OverlayOptions& options, const BoxLis
     if (!options.boxes && !options.other_boxes && !options.meter && !options.keys && text.empty()) { return; }
     const Canvas canvas(device_context);
     if (!canvas.ready()) { return; }
-    if (options.boxes) { DrawBoxes(canvas, boxes, options.other_boxes); }
-    if (options.meter) { DrawMeter(canvas, meter); }
-    if (options.keys) { DrawKeys(canvas); }
+    if (options.boxes) { DrawBoxes(boxes, options.other_boxes); }
+    if (options.meter) { DrawMeter(meter); }
+    if (options.keys) { DrawKeys(); }
     if (!text.empty()) {
         constexpr float kSize = 20;
         constexpr float kTop = 245;  // below the damage that training mode shows
         const float width = TextWidth(kSize, text);
-        const float left = (canvas.width() - width) / 2;
+        const float left = (Canvas::kWidth - width) / 2;
         Fill({.x = left - kMargin, .y = kTop - kMargin},
                     {.x = left + width + kMargin, .y = kTop + kSize + kMargin}, kPanel);
         Write({.x = left, .y = kTop}, kSize, kWhite, text);

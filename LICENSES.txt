@@ -1,4 +1,4 @@
-Blade Strangers Improvement Mod (winmm.dll, bsim_rollback.dll and bsim_training.dll) contains the libraries below. These are their copyright notices and licenses.
+The DLLs of Blade Strangers Improvement Mod contain the libraries below. These are their copyright notices and licenses.
 
 - GekkoNet
 - zpp::bits

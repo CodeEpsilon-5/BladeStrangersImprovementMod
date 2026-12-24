@@ -20,6 +20,8 @@ constexpr GLenum kFramebufferBinding = 0x8CA6, kDrawFramebuffer = 0x8CA9;
 constexpr GLenum kUnpackBufferBinding = 0x88EF, kUnpackBuffer = 0x88EC, kFramebufferSrgb = 0x8DB9;
 
 float g_scale = 1;  // pixels of the window per dot
+// Top left of the game's picture in the window. The picture is 16:9, with black bars around it in other windows.
+Point g_corner = {.x = 0, .y = 0};
 
 using BindFn = void(WINAPI*)(GLenum target, GLuint name);
 
@@ -95,7 +97,9 @@ auto UseContext(HGLRC game) -> bool {
     return works;
 }
 
-auto Scaled(Point point) -> ImVec2 { return {std::round(point.x * g_scale), std::round(point.y * g_scale)}; }
+auto Scaled(Point point) -> ImVec2 {
+    return {std::round(g_corner.x + (point.x * g_scale)), std::round(g_corner.y + (point.y * g_scale))};
+}
 auto Packed(Color color) -> ImU32 { return IM_COL32(color.red, color.green, color.blue, color.alpha); }
 
 }  // namespace
@@ -109,16 +113,19 @@ Canvas::Canvas(HDC device_context) {
     }
     const ImVec2 size = {static_cast<float>(area.right), static_cast<float>(area.bottom)};
     ImGui::GetIO().DisplaySize = size;
-    g_scale = size.y / kHeight;
-    m_width = size.x / g_scale;
+    g_scale = std::min(size.x / kWidth, size.y / kHeight);
+    g_corner = {.x = (size.x - (kWidth * g_scale)) / 2, .y = (size.y - (kHeight * g_scale)) / 2};
     m_ready = true;
     const GameState state;
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
+    // Nothing on the black bars, because the game may not clear them.
+    ImGui::GetBackgroundDrawList()->PushClipRect(Scaled({.x = 0, .y = 0}), Scaled({.x = kWidth, .y = kHeight}));
 }
 
 Canvas::~Canvas() {
     if (!m_ready) { return; }
+    ImGui::GetBackgroundDrawList()->PopClipRect();
     const GameState state;
     ImGui::Render();
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

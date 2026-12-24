@@ -80,6 +80,7 @@ The source is sorted by the DLL it goes into:
 |---|---|
 | `src/loader/` | `winmm.dll`: loads the mod, and everything that also works without rollback |
 | `src/extensions/rollback/` | `bsim_rollback.dll`: the rollback netcode |
+| `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver. Not in the releases yet |
 | `src/shared/` | What more than one DLL uses. Each has its own copy of it |
 
 A new extension gets its own folder in `src/extensions/`. [docs/extensions.md](docs/extensions.md) is the guide for
@@ -121,6 +122,14 @@ writing one, and says what the loader can't do yet.
 | `inputs.*`, `buttons.*`, `fight.*` | The inputs of a tick, and the parts of the fight that the tests compare |
 | `spectators.*` | Lets the game send a round with rollback to spectators |
 | `stress.*`, `synctest.*`, `netplay.*` | Test builds: offline tests of saving, loading and replaying |
+
+**`src/extensions/drawing/`**
+
+| File | What |
+|---|---|
+| `drawing_main.cpp` | Entry of `bsim_drawing.dll`, and its settings |
+| `driver_questions.*` | Stands between the game and the graphics driver, and answers repeated questions itself |
+| `driver_answers.h` | Remembers the answers, and when they stop being right |
 
 **`src/shared/`**
 

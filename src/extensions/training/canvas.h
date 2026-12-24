@@ -1,6 +1,6 @@
 #pragma once
 // Rectangles and text over the finished picture, drawn with Dear ImGui and in the font of the mod's menu.
-// Positions are in dots of a picture that is 720 high, from the top left.
+// Positions are in dots of the game's picture, which is always 1280 by 720 of them, from its top left.
 #include <windows.h>
 
 #include <cstdint>
@@ -19,7 +19,7 @@ struct Point {
 // game's OpenGL state is then as it was.
 class Canvas {
 public:
-    static constexpr float kHeight = 720;
+    static constexpr float kWidth = 1280, kHeight = 720;
 
     explicit Canvas(HDC device_context);
     ~Canvas();
@@ -30,10 +30,8 @@ public:
 
     // Not while the window is minimized, or if OpenGL can't do it.
     [[nodiscard]] auto ready() const -> bool { return m_ready; }
-    [[nodiscard]] auto width() const -> float { return m_width; }
 
 private:
-    float m_width = 0;
     bool m_ready = false;
 };
 

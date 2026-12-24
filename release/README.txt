@@ -55,20 +55,23 @@ WHAT HAS BEEN TESTED
 The page of each release says how it was tested:
 https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases
 
+This version was played online between a Steam Deck and a Linux PC with NVIDIA graphics: two matches (four
+rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. It hasn't
+been played on Windows yet.
+
 Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
 (six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the
 game crashed on the Windows PC. Versions 0.4.7, 0.4.5 and 0.4.3 were played without a desync or a crash, the last
 two with a Windows PC with Intel graphics at 30 to 40 ms. Before that, a test build was played by three people on
 Linux, with one of them watching each round.
 
-New since then:
+New since 0.4.8:
 - The rollback is a DLL of its own, which winmm.dll loads.
 - A fix for that crash. It is a bug of the game itself: it could happen when both players left a match at almost
   the same time.
 
 Nobody has tested these with any version, as far as we know:
-- The Steam Deck.
-- Rollback with AMD graphics.
+- Rollback with AMD graphics on Windows.
 - Slower PCs. They may stutter during rollbacks. The game has 16.7 ms for each frame. The slowest one on
   Windows took 8.3 ms with version 0.4.8, but 16.9 ms with earlier ones.
 - Connections with a ping well above 100 ms.
@@ -77,6 +80,11 @@ Nobody has tested these with any version, as far as we know:
 - Two spectators at the same time.
 
 Known problems:
+- On another Linux PC, the game crashed once at the start of a round, before rollback began. The likely cause is
+  a damaged game file, because Steam then replaced files there. If this happens to you, right-click the game in
+  Steam > Properties > Installed Files, and verify the files.
+- On a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part of the mod,
+  but that isn't certain yet.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.
 - A match followed by a rematch skips the result screen, so the game's own win and loss records

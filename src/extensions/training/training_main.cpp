@@ -144,7 +144,10 @@ void __cdecl AroundTick(uintptr_t /*app*/, void(__cdecl* run_tick)()) {
     g_missed_presses.PassOn();
     BoxesBeforeTick();
     run_tick();
-    if (!usable()) { return; }
+    if (!usable()) {
+        Reset();  // the frame after this tick must not draw a fight that is gone
+        return;
+    }
     const auto [first, second] = CurrentFighters();
     g_meter.Add({FrameOf(first), FrameOf(second)}, g_show_hitstop);
 }

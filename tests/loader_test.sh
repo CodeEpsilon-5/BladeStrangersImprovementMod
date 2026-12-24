@@ -3,7 +3,7 @@
 # Usage: loader_test.sh <decrypted game.exe> <build folder> [output folder]
 # Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off,
 # many extensions at once with files that must be left out, one that crashes the game while it starts, and damaged
-# hitbox data. The pictures of the menu in the output folder are for looking at. Needs mingw-w64, python3, Xvfb and
+# hitbox data, and the display settings. The pictures of the menu in the output folder are for looking at. Needs mingw-w64, python3, Xvfb and
 # Wine with 32-bit programs and OpenGL.
 set -e
 GAME=$(realpath "$1"); BUILD=$(realpath "$2")
@@ -28,6 +28,10 @@ make_extension dlls/changes.dll changes kChanged kAnytime
 make_extension dlls/false_rollback.dll rollback kUnchanged kAnytime
 make_extension dlls/trainer.dll trainer kOffline kAnytime -DFUNCTION=kUpdateDevice
 make_extension dlls/stuck.dll stuck kOffline kAnytime "-DSTUCK -DFUNCTION=kJoystickRefresh"
+# Names that don't fit their setting.
+make_extension dlls/wrong_count.dll wrongcount kUnchanged kAnytime '-DNAMES={"list",kNames,2}'
+make_extension dlls/wrong_key.dll wrongkey kUnchanged kAnytime '-DNAMES={"other",kNames,3}'
+make_extension dlls/wrong_twice.dll twice kUnchanged kAnytime '-DNAMES={"list",kNames,3},{"list",kNames,3}'
 make_extension crash.dll crash kUnchanged kAnytime -DCRASH
 cp "$O/steam_api.dll" "$O/dlls/other.dll"
 echo "notes" > "$O/dlls/readme.txt"
@@ -45,12 +49,13 @@ PREFIX=${WINEPREFIX:-$O/wine}
 # Without Wine's debugger, which can hang after a crash.
 wine_run() {
     env -i PATH="$PATH" HOME="$HOME" WINEDEBUG=-all WINEDLLOVERRIDES="winmm=n,b;mscoree,mshtml,winedbg.exe=" \
-        WINEPREFIX="$PREFIX" CASE="$CASE" timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" wine "$@"
+        WINEPREFIX="$PREFIX" CASE="$CASE" timeout 120 xvfb-run -a -s "-screen 0 ${SCREEN}x24" wine "$@"
 }
 FAILED=0
-for CASE in normal missing blocked refused broken older newer off many crash crashed loading; do
+for CASE in normal missing blocked refused broken older newer off many crash crashed loading display; do
     D=$O/$CASE
     E=$D/bsim/extensions
+    SCREEN=1280x720; [ "$CASE" != display ] || SCREEN=1920x1080
     [ "$CASE" != crashed ] || cp -r "$O/crash" "$D"  # the start after the crash
     mkdir -p "$E"
     cp "$O/game.exe" "$O/driver.dll" "$O/steam_api.dll" "$BUILD/winmm.dll" "$D/"
@@ -60,6 +65,8 @@ for CASE in normal missing blocked refused broken older newer off many crash cra
         normal) cp "$ROLLBACK" "$E/" ;;
         off) cp "$ROLLBACK" "$E/"; printf '[general]\nstate=0\n' >> "$D/bsrollback.ini" ;;
         missing) cp "$ROLLBACK" "$D/bsim/" ;;
+        display) cp "$ROLLBACK" "$BUILD/bsim/extensions/bsim_display.dll" "$E/"
+            printf '[extension.display]\nsize=2\nsharp=1\n' >> "$D/bsrollback.ini" ;;
         many) cp "$ROLLBACK" "$O"/dlls/* "$E/" ;;
         crash) cp "$ROLLBACK" "$O/crash.dll" "$E/" ;;
         crashed) ;;

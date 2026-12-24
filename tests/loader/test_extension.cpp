@@ -1,5 +1,6 @@
 // Small extensions for the loader test, made from this file with different options: ID, GAMEPLAY, SWITCHING, and
-// CRASH for one that crashes the game while it starts, or STUCK for one that never undoes anything.
+// CRASH for one that crashes the game while it starts, or STUCK for one that never undoes anything. NAMES
+// adds a setting with these names for its three numbers.
 #include <cstdio>
 #include <cstdlib>
 
@@ -43,6 +44,12 @@ int32_t SetActive(int32_t active) {
                   : g_core->unhook(bsr::addr::FUNCTION, detour);
 }
 constexpr bool kAnytime = BsimSwitching::SWITCHING == BsimSwitching::kAnytime;
+#ifdef NAMES
+void Set(int32_t) {}
+const BsimSetting kSetting = {.key = "list", .label = "List", .lowest = -1, .highest = 1, .set = &Set};
+const char* const kNames[] = {"One", "Two", "Three", "Four"};
+const BsimChoices kChoices[] = {NAMES};
+#endif
 BsimExtension g_extension;
 }  // namespace
 
@@ -59,5 +66,11 @@ extern "C" __declspec(dllexport) const BsimExtension* BsimLoad(const BsimCore* c
     *reinterpret_cast<volatile int*>(4) = 0;
 #endif
     g_extension = {.size = sizeof(g_extension), .working = 1, .set_active = kAnytime ? &SetActive : nullptr, .around_tick = &AroundTick};
+#ifdef NAMES
+    g_extension.settings = &kSetting;
+    g_extension.setting_count = 1;
+    g_extension.choices = kChoices;
+    g_extension.choice_count = sizeof(kChoices) / sizeof(kChoices[0]);
+#endif
     return &g_extension;
 }

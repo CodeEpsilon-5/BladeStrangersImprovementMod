@@ -45,13 +45,19 @@ option(BSR_TESTS "Build the test tools into the DLL" ON)
 option(BSR_LINT "Stricter compiler warnings for the files in src/" OFF)
 
 # winmm.dll and its extensions. winmm.dll (src/loader) loads the mod and has everything that also works without
-# rollback. The rollback, the display settings and the faster drawing (src/extensions) are extensions in the
-# bsim/extensions folder. src/shared/bsim_extension.h is the link between them, and nothing else. Files in src/shared
-# can be in all of them.
+# rollback. The rollback and the others in src/extensions are extensions in the bsim/extensions folder.
+# src/shared/bsim_extension.h is the link between them, and nothing else. Files in src/shared can be in all of them.
 set(BOTH_SOURCES
     src/shared/log.cpp
     src/shared/match_session.cpp
     src/shared/rtti.cpp)
+
+set(IMGUI_SOURCES
+    ${imgui_SOURCE_DIR}/imgui.cpp
+    ${imgui_SOURCE_DIR}/imgui_draw.cpp
+    ${imgui_SOURCE_DIR}/imgui_tables.cpp
+    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
 
 add_library(bsrollback SHARED
     ${BOTH_SOURCES}
@@ -73,11 +79,7 @@ add_library(bsrollback SHARED
     src/loader/menu.cpp
     src/loader/rematch.cpp
     src/loader/settings.cpp
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+    ${IMGUI_SOURCES}
     src/loader/proxy/winmm_proxy.cpp
     src/loader/proxy/winmm.def)
 add_library(bsim_rollback SHARED
@@ -106,6 +108,16 @@ add_library(bsim_drawing SHARED
     src/shared/log.cpp
     src/extensions/drawing/drawing_main.cpp
     src/extensions/drawing/driver_questions.cpp)
+add_library(bsim_training SHARED
+    src/shared/log.cpp
+    src/extensions/training/training_main.cpp
+    src/extensions/training/boxes.cpp
+    src/extensions/training/canvas.cpp
+    src/extensions/training/devices.cpp
+    src/extensions/training/fighters.cpp
+    src/extensions/training/keys.cpp
+    src/extensions/training/overlay.cpp
+    ${IMGUI_SOURCES})
 if(BSR_TESTS)
     target_sources(bsrollback PRIVATE
         src/loader/input_log.cpp
@@ -121,14 +133,17 @@ endif()
 target_link_libraries(bsrollback PRIVATE minhook opengl32 gdi32 bcrypt)
 target_link_libraries(bsim_rollback PRIVATE GekkoNet)
 target_link_libraries(bsim_drawing PRIVATE opengl32)
-target_include_directories(bsrollback PRIVATE ${imgui_SOURCE_DIR})
-target_compile_definitions(bsrollback PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
-    IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+target_link_libraries(bsim_training PRIVATE opengl32 gdi32)
+foreach(dll bsrollback bsim_training)
+    target_include_directories(${dll} PRIVATE ${imgui_SOURCE_DIR})
+    target_compile_definitions(${dll} PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FUNCTIONS
+        IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+endforeach()
 # The output must be called winmm.dll so game.exe loads it.
 set_target_properties(bsrollback PROPERTIES OUTPUT_NAME winmm PREFIX "")
-set_target_properties(bsim_rollback bsim_display bsim_drawing PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim/extensions)
+set_target_properties(bsim_rollback bsim_display bsim_drawing bsim_training PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim/extensions)
 
-foreach(dll bsrollback bsim_rollback bsim_display bsim_drawing)
+foreach(dll bsrollback bsim_rollback bsim_display bsim_drawing bsim_training)
     # Not each other's folders, so that neither can include a header of the other by accident.
     target_include_directories(${dll} PRIVATE src/shared)
     target_compile_definitions(${dll} PRIVATE BSR_TESTS=$<BOOL:${BSR_TESTS}>)
@@ -142,7 +157,7 @@ endforeach()
 if(BSR_LINT)
     # Only our own files: the libraries' headers count as system headers, which give no warnings.
     set(own_sources)
-    foreach(dll bsrollback bsim_rollback bsim_display bsim_drawing)
+    foreach(dll bsrollback bsim_rollback bsim_display bsim_drawing bsim_training)
         get_target_property(sources ${dll} SOURCES)
         list(APPEND own_sources ${sources})
     endforeach()
@@ -151,6 +166,7 @@ if(BSR_LINT)
     set_source_files_properties(${own_sources} PROPERTIES COMPILE_OPTIONS
         "-Wextra;-Wpedantic;-Wconversion;-Wshadow")
     target_include_directories(bsrollback SYSTEM PRIVATE ${imgui_SOURCE_DIR})
+    target_include_directories(bsim_training SYSTEM PRIVATE ${imgui_SOURCE_DIR})
     get_target_property(minhook_dirs minhook INTERFACE_INCLUDE_DIRECTORIES)
     get_target_property(gekkonet_dirs GekkoNet INTERFACE_INCLUDE_DIRECTORIES)
     target_include_directories(bsrollback SYSTEM PRIVATE ${minhook_dirs})

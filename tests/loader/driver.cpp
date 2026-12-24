@@ -55,6 +55,13 @@ std::string ReadAll(const char* name) {
 }
 bool Logged(const char* what) { return ReadAll("bsrollback.log").find(what) != std::string::npos; }
 
+int Count(const char* what) {
+    const std::string log = ReadAll("bsrollback.log");
+    int count = 0;
+    for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) ++count;
+    return count;
+}
+
 bool InOrder(std::initializer_list<const char*> lines) {
     const std::string log = ReadAll("bsrollback.log");
     size_t at = 0;
@@ -289,11 +296,14 @@ bool AnswersStillRight() {
 void Display(HWND window) {
     const auto saved = [](const char* key) { return GetPrivateProfileIntA("extension.display", key, 99, ".\\bsrollback.ini"); };
     CHECK(Logged("display: Windows doesn't scale the picture"));
+    // Out of the lobby, or bsim_training.dll would be off.
+    reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"steam_api.dll"), "TestLeaveLobby")))();
+    Frames(80);
     MakeFramebuffer();
     CHECK(Logged("drawing: answers for glCheckFramebufferStatus") && AnswersStillRight());
     Place place = PlaceNow();
     CHECK(place.width == 1600 && place.height == 900 && place.frame);
-    CHECK(AnswersStillRight());
+    CHECK(AnswersStillRight() && !Logged("training is switched off"));
     Click(window, 380, 74);
     Click(window, 200, 107);
     Picture("display-list.ppm");
@@ -320,6 +330,7 @@ void Display(HWND window) {
     At<uint32_t>(Game(addr::kNetPtr)) = uint32_t(reinterpret_cast<uintptr_t>(net));
     Click(window, 44, 137);
     CHECK(saved("borderless") == 0 && PlaceNow() == borderless);
+    CHECK(Logged("training is switched off"));
     At<uint32_t>(Game(addr::kNetPtr)) = 0;
     place = PlaceNow();
     CHECK(place.width == 1280 && place.height == 720 && place.frame);
@@ -439,13 +450,6 @@ void Load(Loader& loader, const wchar_t* name, std::string data, uint32_t error)
     CHECK(loader.Done(&result) && result == error);
     CHECK(loader.Done(nullptr));  // the game keeps asking, but it is logged once
     CHECK(memcmp(loader.Field<void*>(addr::kBoxLoaderData), data.data(), data.size()) == 0);
-}
-
-int Count(const char* what) {
-    const std::string log = ReadAll("bsrollback.log");
-    int count = 0;
-    for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) ++count;
-    return count;
 }
 
 // Ends with a crash, for the lines about it in the log. loader_test.sh looks for those.

@@ -75,6 +75,16 @@ constexpr uint32_t kHeapManagerPtr = 0x5F3718;
 constexpr uint32_t kInputManagerPtr = 0x5F36D8;
 constexpr uint32_t kMouseState = 0x61F7CC;  // 16 bytes of input globals next to the devices
 constexpr uint32_t kInputDevicesOffset = 0x24;  // 8 RDefaultInput pointers
+constexpr uint32_t kDevicePressed = 0x14;       // in one of those: buttons that went down in the last read
+constexpr uint32_t kDeviceReleased = 0x18;
+constexpr uint32_t kDeviceHeld = 0x1B4;
+constexpr uint32_t kInputHardwareOffset = 0x60;  // a list (start, end, capacity) per kind of keyboard, mouse or controller
+constexpr uint32_t kHardwareKinds = 7;
+constexpr uint32_t kHardwareListSize = 0x0C;
+constexpr uint32_t kHardwareKeys = 0x0C;  // in an entry: what holds its keys, one byte per key each:
+constexpr uint32_t kKeysHeld = 0x3E7;
+constexpr uint32_t kKeysPressed = 0x4B6;
+constexpr uint32_t kKeysReleased = 0x585;
 // Fight input: (device, key table) -> held/pressed/released. Also polls rebound keys live.
 constexpr uint32_t kReadButtons = 0x270910;
 constexpr uint32_t kPlayerDevice = 0x195170;  // fastcall(player 0 or 1) -> the device it plays with
@@ -254,5 +264,30 @@ constexpr uint32_t kBoxLoaderName = 0x10;         // std::wstring
 constexpr uint32_t kBoxLoaderFileRead = 0x28, kBoxLoaderArchiveRead = 0x2C;  // 0 once it is done
 constexpr uint32_t kBoxLoaderData = 0x34, kBoxLoaderError = 0x3C, kBoxLoaderSize = 0x40;
 constexpr uint32_t kStringCapacity = 0x14;  // MSVC's std::basic_string
+
+// Fighters and their hitboxes, for training mode.
+constexpr uint32_t kObjectHandle = 0x04, kObjectOwner = 0x08;  // projectiles: handle of their fighter
+// An object that stands still for a super move: one of its timers is above 0. Bit kNeverStopsBit exempts it.
+constexpr std::array<uint32_t, 3> kStopTimers = {0x32, 0x36, 0x3A};  // 16 bits each
+constexpr uint32_t kNeverStops = 0x2C, kNeverStopsBit = 0x10;
+// Fighters (LCharacter), 16 bits each.
+constexpr uint32_t kHitstop = 0x1BD6;       // counts down to 0 and then stays at -1; the object stands still
+constexpr uint32_t kFighterAction = 0x1C22;  // docs/training.md
+constexpr uint32_t kFighterActionFrame = 0x262E;  // 1 in the first tick of an action; stops in hitstop
+constexpr uint32_t kFighterAnimation = 0x2636;
+constexpr uint32_t kBattleKind = 0x18768, kBattleKindTraining = 7;  // fight object
+// Hitboxes: every tick, each object adds its boxes to these lists, kCompareBoxes looks for overlaps, and the lists are
+// emptied. An entry starts with the object's handle (0 = taken back), the centre and half the size (x, y, z floats).
+constexpr uint32_t kCompareBoxes = 0x234F40;  // cdecl()
+constexpr uint32_t kBoxListRoom = 256;
+constexpr uint32_t kAttackBoxesPtr = 0x5FB500, kAttackBoxHalf = 0x61611C, kAttackBoxCounts = 0x616104;  // two counts
+constexpr uint32_t kGuardBoxes = 0x608D04, kGuardBoxCount = 0x61610C;
+constexpr uint32_t kHurtBoxes = 0x60F904, kHurtBoxCount = 0x616110;
+constexpr uint32_t kPushBoxes = 0x611D04, kPushBoxCount = 0x616114;
+constexpr uint32_t kThrowableBoxes = 0x613D04, kThrowableBoxCount = 0x616118;
+constexpr uint32_t kAttackBoxSize = 0x6C, kHurtBoxSize = 0x24, kPushBoxSize = 0x20;  // kGuardBoxes: like attacks
+constexpr uint8_t kAttackKindThrow = 2, kAttackKindOtherThrow = 0x0A;  // byte +0x1C of an attack
+constexpr uint32_t kFightCameraPtr = 0x5F8160;  // RCameraNode of the scene with the fighters
+constexpr uint32_t kCameraMatrix = 0x1F0;       // projection * view: 4 rows of 4 floats
 
 }  // namespace bsr::addr

@@ -1,7 +1,7 @@
 # Training mode
 
 `bsim_training.dll` (`src/extensions/training/`) shows hitboxes and a frame meter, and can save, load, pause and step a
-fight. Offline only (`kOffline`), and by default only in training mode.
+fight. Offline only (`kOffline`), and by default only in training mode and in [replays](replays.md).
 
 | Key | What |
 |---|---|
@@ -48,3 +48,6 @@ The overlay is drawn with Dear ImGui, in the font of the menu. The DLL has its o
 
 A pause leaves out the ticks, but the game goes on reading the buttons, and a press only counts in the frame it was read
 in. So `MissedPresses` collects them during the pause and gives them to the next tick, if the button is still down then.
+
+A pause holds back only the first tick of each frame. The viewer of replays runs many of them in one frame to get to
+another moment, and that works during a pause too. After such a jump the frame meter starts over.

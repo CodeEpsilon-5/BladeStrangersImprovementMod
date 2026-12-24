@@ -28,6 +28,10 @@ constexpr uint32_t kObjectPosition = 0x5C;  // x, y, z floats
 constexpr uint32_t kBattleModePtr = 0x5F08EC;  // LGameMode_battle, 0 outside a match
 constexpr uint32_t kBattleState = 0x20;        // docs/rematch.md; 0x11 is the fight itself
 constexpr uint32_t kBattleIntro = 9;          // the first state of a round with a picture
+constexpr uint32_t kBattleWaiting = 13;       // the fighters are there, but the round hasn't begun
+constexpr uint32_t kBattleFight = 17;
+constexpr uint32_t kBattleRoundOver = 23;     // waits for the winner's line; the later states take the round down
+constexpr uint32_t kBattleReplayRound = 0x234;  // which recorded round it plays back
 constexpr uint32_t kBattleRoundSize = 12;
 constexpr uint32_t kBattleRound = 0x50;        // +0x50 round, +0x58 timer in ticks, +0x74 result
 constexpr uint32_t kRngB = 0x5E243C;        // pointer to it kept at kRngBPtr
@@ -230,11 +234,29 @@ constexpr uint32_t kReplayReading = 0xC2C;  // GameApp: the round being read
 constexpr uint32_t kReplayOpen = 0x0985F0;  // stdcall(index, header or null)
 constexpr uint32_t kReplayStartReading = 0x0986C0;  // cdecl
 constexpr uint32_t kReplayNext = 0x0988A0;  // stdcall(player): to the next input
+constexpr uint32_t kReplayMode = 0xC14;     // GameApp: 0 none, 1 records each round, 2 plays them back
+constexpr uint32_t kReplayRecording = 0xC28;  // GameApp: the round being recorded
+constexpr uint32_t kReplaySetMode = 0x098B30;  // stdcall(mode, screen after a playback or kNoScreen)
+constexpr uint32_t kReplayClear = 0x098A40;   // cdecl(): frees all rounds
+constexpr uint32_t kReplayNewRound = 0x097BF0;  // stdcall(header, 3) -> index or -1; records into it from then on
+constexpr uint32_t kReplayAddInput = 0x097E80;  // stdcall(player, input, 1) -> bool. 1: leaves the header alone
+constexpr uint32_t kReplayFinishRound = 0x098020;  // cdecl(): the one that is being recorded
+constexpr uint32_t kReplaySetUp = 0x0980E0;   // stdcall(index) -> bool: the next fight begins like this round
+constexpr uint32_t kReplayStopReading = 0x098930;  // cdecl()
+constexpr uint32_t kReplayIsReading = 0x098530;  // cdecl() -> bool
+constexpr uint32_t kStreamRoundStart = 0x1A7090;  // thiscall(recorder, index) -> bool: a round for the spectators
+constexpr uint32_t kStreamRoundEnd = 0x1A70E0;   // thiscall(recorder)
+constexpr uint32_t kRoundInputs = 0x18, kRoundHeader = 0x54;  // in a round: first block of inputs per player
+constexpr uint32_t kInputBlockData = 0x10, kInputBlockCount = 0x14;  // a block starts with the next one, or 1
+constexpr uint32_t kInputSize = 0x14;        // held, pressed, released, repeated, and a byte: 1 = same tick goes on
 constexpr uint32_t kRoundRead = 0x38, kRoundRecorded = 0x40;  // in a round, per player: how many
 constexpr uint32_t kRoundFlags = 0x50, kRoundBeingRead = 2;
 // GameApp: the running fight, and whether menus are open over it.
 constexpr uint32_t kGameAppPtr = 0x5F0860;
 constexpr uint32_t kAppMenusOpen = 0x9E0, kAppBattle = 0x9E4;
+constexpr uint32_t kAppScreen = 0x794;       // the numbers are in cheat-table/build_table.py, GAME_MODES
+constexpr uint32_t kGoToScreen = 0x097580;   // thiscall(GameApp, screen, 0)
+constexpr uint32_t kMainMenu = 11, kSelectCharacter = 25, kLoadingScreen = 26, kNoScreen = 56;
 // The game's window has a frame and, inside it, a second window that it draws in. The objects of both have the HWND.
 constexpr uint32_t kOuterWindowPtr = 0x5F38C0, kInnerWindowPtr = 0x5F38C4, kWindowHandle = 0x04;
 constexpr uint32_t kAppDisplay = 0x08;         // GameApp: what switches full screen, size and V-Sync
@@ -275,7 +297,10 @@ constexpr uint32_t kHitstop = 0x1BD6;       // counts down to 0 and then stays a
 constexpr uint32_t kFighterAction = 0x1C22;  // docs/training.md
 constexpr uint32_t kFighterActionFrame = 0x262E;  // 1 in the first tick of an action; stops in hitstop
 constexpr uint32_t kFighterAnimation = 0x2636;
-constexpr uint32_t kBattleKind = 0x18768, kBattleKindTraining = 7;  // fight object
+constexpr uint32_t kFighterClock = 0x30;     // goes up by 1 in every tick of a round
+constexpr uint32_t kFighterPlayedBy = 0x1C48, kPlayedByComputer = 2;  // 32 bits
+constexpr uint32_t kFighterReadInput = 0x1ACA30;  // cdecl(object): reads its buttons, live or recorded, every tick
+constexpr uint32_t kBattleKind = 0x18768, kBattleKindVersus = 5, kBattleKindTraining = 7;  // fight object
 // Hitboxes: every tick, each object adds its boxes to these lists, kCompareBoxes looks for overlaps, and the lists are
 // emptied. An entry starts with the object's handle (0 = taken back), the centre and half the size (x, y, z floats).
 constexpr uint32_t kCompareBoxes = 0x234F40;  // cdecl()

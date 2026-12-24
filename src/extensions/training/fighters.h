@@ -20,5 +20,9 @@ auto IsFrozen(uintptr_t object) -> bool;
 // Both fighters, or zeros while there is no fight on the screen.
 auto CurrentFighters() -> std::array<uintptr_t, kFighterCount>;
 auto InTrainingMode() -> bool;
+// While the game plays a recorded match back.
+auto InReplay() -> bool;
+// Goes up by 1 in every tick of a round.
+auto ClockOf(uintptr_t fighter) -> uint16_t;
 
 }  // namespace bsr

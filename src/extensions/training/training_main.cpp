@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <utility>
 
 #include "addresses.h"
 #include "boxes.h"
@@ -26,11 +27,14 @@ namespace {
 const BsimCore* g_core = nullptr;
 OverlayOptions g_options;
 bool g_outside_training = false;
+bool g_in_replays = true;
 bool g_show_hitstop = false;
 
 FrameMeter g_meter;
 bool g_usable = false;  // in a fight where the tools may run
 bool g_paused = false;
+uint32_t g_held_back = 0;  // the last tick of the game that a pause left out, by its own count
+uint16_t g_clock = 0;      // of the first fighter, after the last tick
 MissedPresses g_missed_presses;
 const char* g_message = "";
 int g_message_frames = 0;
@@ -81,6 +85,7 @@ void LoadMoment() {
     g_missed_presses.Forget();
     g_boxes = g_saved.boxes;
     g_meter = g_saved.meter;
+    g_clock = ClockOf(CurrentFighters()[0]);
 }
 
 auto FrameOf(uintptr_t fighter) -> FighterFrame {
@@ -118,6 +123,21 @@ void Reset() {
     g_meter = {};
 }
 
+// The viewer jumps through a replay while it is paused: it goes back to a save, and then runs many ticks in one frame.
+// So a pause only holds back the first one of each frame. The game counts its ticks itself, outside of this one.
+auto HoldsBack() -> bool {
+    const auto app = *AsPointer<const uint32_t*>(Rva(addr::kGameAppPtr));
+    const auto tick = *AsPointer<const uint32_t*>(app + addr::kAppTicks);
+    return std::exchange(g_held_back, tick) != tick;
+}
+
+// Another extension can go back to a save too. What the meter shows is then from a time that hasn't been yet.
+void FollowClock() {
+    const uint16_t clock = ClockOf(CurrentFighters()[0]);
+    const auto passed = static_cast<uint16_t>(clock - std::exchange(g_clock, clock));
+    if (passed > 1) { g_meter = {}; }
+}
+
 void HandleKeys(const TrainingKeys& keys) {
     if (keys.boxes) { g_options.boxes = !g_options.boxes; }
     if (keys.meter) { g_options.meter = !g_options.meter; }
@@ -130,7 +150,7 @@ void HandleKeys(const TrainingKeys& keys) {
 void __cdecl AroundTick(uintptr_t /*app*/, void(__cdecl* run_tick)()) {
     const TrainingKeys keys = ReadTrainingKeys();
     const auto usable = []() -> bool {
-        return (g_outside_training || InTrainingMode()) && CurrentFighters()[0] != 0;
+        return (g_outside_training || InTrainingMode() || (g_in_replays && InReplay())) && CurrentFighters()[0] != 0;
     };
     if (!usable()) {
         Reset();
@@ -140,7 +160,7 @@ void __cdecl AroundTick(uintptr_t /*app*/, void(__cdecl* run_tick)()) {
     g_usable = true;
     if (g_message_frames > 0) { --g_message_frames; }
     HandleKeys(keys);
-    if (g_paused && !keys.step) {
+    if (g_paused && !keys.step && HoldsBack()) {
         g_missed_presses.Collect();
         return;
     }
@@ -151,6 +171,7 @@ void __cdecl AroundTick(uintptr_t /*app*/, void(__cdecl* run_tick)()) {
         Reset();  // the frame after this tick must not draw a fight that is gone
         return;
     }
+    FollowClock();
     const auto [first, second] = CurrentFighters();
     g_meter.Add({FrameOf(first), FrameOf(second)}, g_show_hitstop);
 }
@@ -220,6 +241,8 @@ constexpr auto kSettings = std::to_array<BsimSetting>({
                  [](int32_t value) -> void { g_show_hitstop = value != 0; }),
     MakeCheckbox("keys", "Show the keys on the screen", kKeyHelp, 1,
                  [](int32_t value) -> void { g_options.keys = value != 0; }),
+    MakeCheckbox("replays", "Also in replays", nullptr, 1,
+                 [](int32_t value) -> void { g_in_replays = value != 0; }),
     MakeCheckbox("outside_training", "Also outside training mode", "In every offline fight.", 0,
                  [](int32_t value) -> void { g_outside_training = value != 0; }),
 });

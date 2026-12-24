@@ -38,6 +38,28 @@ bsim folder, and clear the launch option.
 Without bsim\bsim_rollback.dll, the rest of the mod still works, but online matches use the game's own netcode.
 
 
+IF AN ANTIVIRUS PROGRAM REMOVES OR BLOCKS THE MOD
+
+Antivirus programs, such as Windows Defender, sometimes take a mod like this for a virus, because it changes how
+the game works while it runs. What happens depends on the file:
+
+- bsim_rollback.dll: the game starts, but online matches use its own netcode. The Netplay tab of the menu (F1)
+  says so.
+- winmm.dll removed: the game starts without the mod. F1 does nothing, and there is no new bsrollback.log.
+- winmm.dll blocked or damaged: the game may close right away or show a Windows error, also without a new
+  bsrollback.log. The mod can't show a message then, because none of it runs.
+
+What to do:
+
+1. Open Windows Security > Virus & threat protection > Protection history. It lists what Defender did, with the file
+   and the name of the threat.
+2. Check that your download is from the mod's release page, for example as in "Check your download" below.
+3. If it is, and you trust it, restore and allow the file in the protection history, or allow it and install the mod
+   again. You don't need to turn the antivirus program off. If you aren't sure, uninstall the mod: delete winmm.dll,
+   and the game starts without it.
+4. Please report the name of the threat and the file, so that it can be sent to Microsoft as a false alarm.
+
+
 PLAY ONLINE
 
 - Both fighters need the mod, with rollback versions that work together. The Lobby tab of the menu (F1) shows
@@ -84,7 +106,7 @@ Known problems:
   a damaged game file, because Steam then replaced files there. If this happens to you, right-click the game in
   Steam > Properties > Installed Files, and verify the files.
 - On a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part of the mod,
-  but that isn't certain yet.
+  but that isn't certain yet. See "If an antivirus program removes or blocks the mod" above.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.
 - A match followed by a rematch skips the result screen, so the game's own win and loss records

@@ -99,6 +99,20 @@ struct BsimChoices {
     uint32_t name_count;       // highest - lowest + 1, or winmm.dll leaves the extension out
 };
 
+// A list in the extension's tab, under its settings, that the player picks an entry from. The menu asks for the
+// entries each time it is drawn, so they can change at any time. winmm.dll saves nothing of it. All functions
+// run on the game's thread, in the middle of a frame.
+struct BsimList {
+    const char* label;
+    const char* empty;  // shown if there are no entries, or null
+    uint32_t(__cdecl* count)();
+    // UTF-8. Only has to stay valid until the next call. Not called for entries that are scrolled out of view.
+    const char*(__cdecl* name)(uint32_t index);
+    int32_t(__cdecl* chosen)();  // the entry to highlight, or -1
+    // The player clicked on this entry. Also called for the one that is highlighted already.
+    void(__cdecl* choose)(uint32_t index);
+};
+
 // What came of saving or loading the match.
 enum class BsimSaveResult : uint8_t {
     kDone,
@@ -107,6 +121,8 @@ enum class BsimSaveResult : uint8_t {
     kNoMatch,     // there is no fight on the screen
     kNoSave,      // nothing saved yet, or in another round, or before going online
     kNotNow,      // not called from `around_tick` before the tick, or a test of the rollback runs
+    kNoSlot,      // only from `save_slot` and `load_slot`: there is no slot with this number
+    kNoRoom,      // only from `save_slot`: the slots of all extensions together have used up their memory
 };
 
 // What winmm.dll offers. Valid until the game closes.
@@ -129,10 +145,17 @@ struct BsimCore {
     uint32_t(__cdecl* lobby_size)();
 
     // Saves the match, or goes back to the save. Only from `around_tick`, before it calls `run_tick`, or
-    // instead of that. There is one save, which all extensions share, and it can be loaded any number of times.
+    // instead of that. This is one save, which all extensions share, and it can be loaded any number of times.
     // It has the whole state of the game, but not the memory of extensions.
     BsimSaveResult(__cdecl* save_match)();
     BsimSaveResult(__cdecl* load_match)();
+
+    // Since winmm.dll 0.6.1. Every extension also has slots of its own, from 0 to `slot_count` - 1, for more saves.
+    // The rules are the same. Going back to any save, in a slot or not, drops all saves that were made after it,
+    // those of other extensions too: loading them then gives kNoSave.
+    uint32_t slot_count;
+    BsimSaveResult(__cdecl* save_slot)(uint32_t slot);
+    BsimSaveResult(__cdecl* load_slot)(uint32_t slot);
 };
 
 // What an extension offers. Functions that it doesn't need may be null.
@@ -145,7 +168,7 @@ struct BsimExtension {
     // if it failed: the extension then stays as it was.
     int32_t(__cdecl* set_active)(int32_t active);
 
-    const char* tab;  // name of its own tab in the menu, which it gets if it has settings
+    const char* tab;  // name of its own tab in the menu, which it gets if it has settings or lists
     const BsimSetting* settings;
     uint32_t setting_count;
 
@@ -164,6 +187,13 @@ struct BsimExtension {
     // Since winmm.dll 0.6.1. An older one shows a slider if the setting has a `format`, and a checkbox if not.
     const BsimChoices* choices;
     uint32_t choice_count;
+
+    // Since winmm.dll 0.6.1. An older one doesn't show them.
+    const BsimList* lists;
+    uint32_t list_count;
+    // Only for the rollback, like `save_match`. winmm.dll gives every slot of every extension its own `place`.
+    BsimSaveResult(__cdecl* save_slot)(uint32_t place);
+    BsimSaveResult(__cdecl* load_slot)(uint32_t place);
 };
 
 using BsimLoadFunction = const BsimExtension*(__cdecl*)(const BsimCore* core);

@@ -1,8 +1,9 @@
 // Small extensions for the loader test, made from this file with different options: ID, GAMEPLAY, SWITCHING, and
 // CRASH for one that crashes the game while it starts, or STUCK for one that never undoes anything. NAMES
-// adds a setting with these names for its three numbers.
+// adds a setting with these names for its three numbers, and LIST a list whose length the test decides.
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 #include "../../src/shared/addresses.h"
 #include "../../src/shared/bsim_extension.h"
@@ -19,14 +20,19 @@ void Say(const char* what) {
     g_core->log(line);
 }
 int g_ticks = 0;
-// What the test asked for: 1 saves and 2 loads before the next tick, 3 saves after it.
+// What the test asked for: 1 saves and 2 loads before the next tick, 3 saves after it, 100 and up save slots
+// and 200 and up load them.
 int g_request = 0, g_result = -1;
-int32_t SaveOrLoad(int request) { return int32_t(request == 2 ? g_core->load_match() : g_core->save_match()); }
+int32_t SaveOrLoad(int request) {
+    if (request >= 200) return int32_t(g_core->load_slot(uint32_t(request - 200)));
+    if (request >= 100) return int32_t(g_core->save_slot(uint32_t(request - 100)));
+    return int32_t(request == 2 ? g_core->load_match() : g_core->save_match());
+}
 void AroundTick(uintptr_t, void (*run_tick)()) {
     if (++g_ticks == 1) Say("before the first tick");
     const int request = g_request;
     g_request = 0;
-    if (request == 1 || request == 2) g_result = SaveOrLoad(request);
+    if (request && request != 3) g_result = SaveOrLoad(request);
     run_tick();
     if (request == 3) g_result = SaveOrLoad(request);
     if (g_ticks == 1) Say("after the first tick");
@@ -50,6 +56,22 @@ const BsimSetting kSetting = {.key = "list", .label = "List", .lowest = -1, .hig
 const char* const kNames[] = {"One", "Two", "Three", "Four"};
 const BsimChoices kChoices[] = {NAMES};
 #endif
+#ifdef LIST
+uint32_t g_entries = 0;
+int32_t g_chosen = -1;
+int g_named = 0;  // how often the menu asked for a name
+uint32_t Entries() { return g_entries; }
+const char* Name(uint32_t index) {
+    static char name[40];
+    ++g_named;
+    snprintf(name, sizeof(name), "Entry ##%u of %u", index, g_entries);
+    return index == 1 ? nullptr : name;
+}
+int32_t Chosen() { return g_chosen; }
+void Choose(uint32_t index) { g_chosen = int32_t(index); }
+const BsimList kLists[] = {{.label = "Replays", .empty = "No replays yet", .count = &Entries, .name = &Name, .chosen = &Chosen, .choose = &Choose},
+                           {.label = "The same", .empty = nullptr, .count = &Entries, .name = &Name, .chosen = &Chosen, .choose = LIST}};
+#endif
 BsimExtension g_extension;
 }  // namespace
 
@@ -59,6 +81,11 @@ extern "C" __declspec(dllexport) constexpr BsimDeclaration BsimExtensionDeclarat
     .id = BsimText<kBsimIdSize>(ID), .version = BsimText<kBsimVersionSize>("2.0")};
 extern "C" __declspec(dllexport) void TestAsk(int request) { g_request = request; }
 extern "C" __declspec(dllexport) int TestResult() { return g_result; }
+#ifdef LIST
+extern "C" __declspec(dllexport) void TestList(uint32_t entries) { g_entries = entries; }
+extern "C" __declspec(dllexport) int TestChosen() { return g_chosen; }
+extern "C" __declspec(dllexport) int TestNamed() { return std::exchange(g_named, 0); }
+#endif
 extern "C" __declspec(dllexport) const BsimExtension* BsimLoad(const BsimCore* core) {
     g_core = core;
     Say("loaded");
@@ -71,6 +98,10 @@ extern "C" __declspec(dllexport) const BsimExtension* BsimLoad(const BsimCore* c
     g_extension.setting_count = 1;
     g_extension.choices = kChoices;
     g_extension.choice_count = sizeof(kChoices) / sizeof(kChoices[0]);
+#endif
+#ifdef LIST
+    g_extension.lists = kLists;
+    g_extension.list_count = 2;
 #endif
     return &g_extension;
 }

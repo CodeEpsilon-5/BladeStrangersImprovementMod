@@ -5,7 +5,8 @@ This guide says how an extension is built up and what it can use.
 [bsim_extension.h](../src/shared/bsim_extension.h) is the interface itself. If the two differ, the header is right, and
 please report it.
 
-**Interface version: 2** (needs `winmm.dll` 0.6.0, and 0.6.1 for [lists of names](#lists-of-names))
+**Interface version: 2** (needs `winmm.dll` 0.6.0, and 0.6.1 for [lists of names](#lists-of-names),
+[lists that change](#lists-that-change) and [more saves](#more-than-one-save))
 
 To install an extension, players put its DLL into `bsim\extensions\`, next to `game.exe`. The Extensions tab of the menu
 (F1) lists every DLL there, says why one isn't loaded, and has a switch for each.
@@ -17,9 +18,9 @@ To install an extension, players put its DLL into `bsim\extensions\`, next to `g
 | Loading | Every valid DLL in `bsim\extensions\`, at most 16 | |
 | Switching on and off | While the game runs, if the extension can undo its changes | |
 | Extensions that only run offline, like training tools | Switched off before anything online | |
-| Saving and loading the match | One save, offline, for the round it was made in | More than one save: undecided |
+| Saving and loading the match | One save for all, and 8 slots for each extension. Offline, for the round they were made in | |
 | Extensions that change how online fights play out | Refused, always | Allowed if both players have the same ones switched on. See [the gameplay flag](#the-gameplay-flag) |
-| Menu | A tab with checkboxes, sliders and dropdown lists | Drawing a tab yourself: undecided |
+| Menu | A tab with checkboxes, sliders, dropdown lists, and lists that can change | Drawing a tab yourself: undecided |
 
 Planned parts can still change.
 
@@ -167,11 +168,12 @@ extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> 
 | `size` | `sizeof(BsimExtension)` |
 | `working` | 1, or 0 if it couldn't start |
 | `set_active` | [Switches it on and off](#switching-on-and-off). Required for `kAnytime`, null for `kRestart` |
-| `tab` | The name of its tab in the menu, which it gets if it has settings. Null uses the id |
+| `tab` | The name of its tab in the menu, which it gets if it has settings or lists. Null uses the id |
 | `settings`, `setting_count` | [Its settings](#settings), or null and 0 |
 | `choices`, `choice_count` | [Names](#lists-of-names) for the numbers of some settings, or null and 0 |
+| `lists`, `list_count` | [Lists that change](#lists-that-change) while the game runs, or null and 0 |
 | `around_tick` | [Runs in place of each tick](#ticks) of the game |
-| `connection`, `save_match`, `load_match` | Only for the rollback |
+| `connection`, `save_match`, `load_match`, `save_slot`, `load_slot` | Only for the rollback |
 | `describe_memory` | Logs what the extension knows about an address during a crash. Any thread, also while it is switched off |
 
 ## Switching on and off
@@ -274,6 +276,40 @@ constexpr auto kChoices = std::to_array<BsimChoices>({
   its monitors, the same number can mean something else the next time, so be ready for one that doesn't fit.
 - Older versions of `winmm.dll` ignore `choices`. Set `format` too, like `"%d"`, and they show a slider.
 
+### Lists that change
+
+A dropdown list has fixed names. For anything that comes and goes while the game runs, like files, `winmm.dll` 0.6.1 or
+later can show a `BsimList`. It is in the extension's tab, under the settings, and scrolls if it has more than 8 entries.
+The menu asks for the entries each time it is drawn, so there is nothing to refresh:
+
+```c++
+std::vector<std::string> g_names;
+int32_t g_chosen = -1;
+
+auto __cdecl Count() -> uint32_t { return g_names.size(); }
+auto __cdecl Name(uint32_t index) -> const char* { return g_names[index].c_str(); }
+auto __cdecl Chosen() -> int32_t { return g_chosen; }
+void __cdecl Choose(uint32_t index) { g_chosen = static_cast<int32_t>(index); }  // around_tick does the rest
+
+constexpr auto kLists = std::to_array<BsimList>({
+    {.label = "Replays", .empty = "No replays yet", .count = &Count, .name = &Name, .chosen = &Chosen, .choose = &Choose},
+});
+```
+
+`BsimLoad` then sets the fields `lists` and `list_count` to that list.
+
+- All four functions are required, and run on the game's thread while the menu is drawn, in the middle of a frame. So
+  **don't read files or folders in them**, and in `choose` only remember the entry. Act on it in `around_tick`.
+- If another thread fills your list, hand the result over in `around_tick`. The entries must not change between `count`
+  and the last `name` of the same frame.
+- `count` may be up to 100,000. Anything above that counts as a mistake, and the list then shows no entries.
+- `name` is only called for the rows that show. The text has to stay valid until the next call, so one buffer is enough.
+- `chosen` is the entry to highlight, or -1. If entries are added or removed, keep it on the right one yourself.
+- `choose` is called for each click, also on the highlighted entry.
+- `empty` is shown if there are no entries, or null for a standard text.
+- Nothing of the list is saved in the ini.
+- Older versions of `winmm.dll` ignore `lists`.
+
 ## Ticks
 
 `around_tick(app, run_tick)` runs in place of each tick, 60 times a second, and calls `run_tick` for the tick itself.
@@ -302,8 +338,8 @@ same code as in online matches.
 
 - Call them **from `around_tick`, before `run_tick`** or instead of it. To react to a key or a setting, remember it and
   do it in the next `around_tick`.
-- There is **one save**, and all extensions share it. A new save replaces the old one, and it can be loaded any number
-  of times.
+- There is **one save** that all extensions share. A new save replaces the old one, and it can be loaded any number
+  of times. If you need your own, or more, use [slots](#more-than-one-save).
 - It counts only for the round it was made in. It is gone after that round, and after the player was in a lobby.
 - It doesn't have your extension's own memory. Save and restore that yourself, if it belongs to the match.
 - The first save of a match copies everything, so it takes longer than later ones.
@@ -319,6 +355,38 @@ Both return a `BsimSaveResult`:
 | `kNoMatch` | There is no fight on the screen, for example in a menu or while loading |
 | `kNoSave` | There is nothing to load |
 | `kNotNow` | Called at the wrong moment, or a test of the rollback is running (only in test builds) |
+| `kNoSlot` | Only for slots: there is none with this number |
+| `kNoRoom` | Only for `save_slot`: the slots of all extensions together have used up their memory |
+
+### More than one save
+
+With `winmm.dll` 0.6.1 or later, `save_slot(slot)` and `load_slot(slot)` do the same with more saves. Each extension has
+slots of its own, from 0 to `slot_count - 1`. There are 8 now, but use `slot_count`, because that may change. The rules
+above count for them too.
+
+An older `winmm.dll` doesn't have these fields, so check once in `BsimLoad`:
+
+```c++
+const bool has_slots = core->size > offsetof(BsimCore, load_slot);
+```
+
+**Going back drops every save that is newer than the one you load**, no matter in which slot, or from which extension.
+Loading one of those then gives `kNoSave`. Older saves stay, and so does the one you loaded, so it can be loaded again
+and again. That fits going back step by step, or trying again from one moment. It doesn't fit switching back and forth
+between two moments. The same goes for the shared save: loading it drops newer slots, and loading a slot drops it if it is
+newer. So always be ready for `kNoSave`.
+
+Saving into a slot that is in use replaces it. It then counts as the newest save, and the others stay.
+
+- **Memory:** a slot only keeps what changed since the save before it. In our logs, saves a few seconds apart in the same
+  round took 1 to 3 MB each. That is on top of the first save, which has about 200 MB that the rollback needs online
+  anyway.
+- **`kNoRoom`** comes once the older saves have 64 MB together. Replacing a slot still works then, and so does the shared
+  save.
+- **Time:** a save took 2 to 5 ms on our Linux test PC, and 15 to 40 ms where the system can't tell which memory was
+  written. So don't save on every tick. Once a second is fine.
+- Switching the extension off empties its slots. Their memory still counts towards the 64 MB until the round is over.
+- With a `bsim_rollback.dll` before 0.5.2, both return `kNoRollback`.
 
 ## What `winmm.dll` offers
 
@@ -335,6 +403,7 @@ These are the fields of `BsimCore`. It stays valid until the game closes.
 | `find_peer` | Whether another player in the lobby has the extension with this id switched on. The game's thread only |
 | `lobby_size` | How many players are in the lobby. The game's thread only |
 | `save_match`, `load_match` | [Save and load the match](#saving-and-loading-the-match) |
+| `slot_count`, `save_slot`, `load_slot` | [More saves](#more-than-one-save), for each extension. From 0.6.1 |
 
 `hook` takes an offset from the start of `game.exe`. The known ones are in
 [addresses.h](../src/shared/addresses.h). In this repository, use `HookGame` from [hook.h](../src/shared/hook.h), which
@@ -381,7 +450,7 @@ the log and the menu. Interface 1 was only in version 0.5.0, for the rollback.
   they start with their size. An older extension keeps working, and fields that it doesn't know count as zero. An
   extension that uses a newer field of `BsimCore` first has to check that `core->size` reaches past it.
 - **Everything else needs a new number:** removing, moving or changing a field, giving one another meaning, or any
-  change to `BsimSetting`, `BsimChoices`, `BsimPeer` or `BsimConnection`, which have no size.
+  change to `BsimSetting`, `BsimChoices`, `BsimList`, `BsimPeer` or `BsimConnection`, which have no size.
 
 A new number means that every extension has to be built again, so avoid it if a new field will do.
 

@@ -1509,12 +1509,17 @@ void HandleHotkeys() {
 }
 #endif
 
-// The save of SaveMatch, and where the game was then. Going back to it from another round or match would
+// The saves of extensions, and where the game was then. Going back to them from another round or match would
 // bring back objects whose files the game has unloaded since.
+constexpr uint32_t kSharedPlace = UINT32_MAX;  // the save of SaveMatch, next to the slots
+constexpr size_t kMostSlotBytes = size_t{64} * kMegabyte;
+struct MatchSave {
+    uint32_t place, number;  // of the save
+};
 struct {
-    uint32_t number = 0;  // of the save, 0 = none
+    std::vector<MatchSave> saves;
     uint32_t battle = 0, round = 0;
-} g_match_save;
+} g_match_saves;
 
 // The match on the screen, or 0.
 auto BattleOnScreen() -> uint32_t {
@@ -1523,24 +1528,43 @@ auto BattleOnScreen() -> uint32_t {
 }
 auto RoundOf(uint32_t battle) -> uint32_t { return *AsPointer<const uint32_t*>(battle + addr::kBattleRound); }
 
-auto MatchSaveIsThere() -> bool {
-    // Something else may have saved or forgotten since, such as a test or an online round.
-    return g_match_save.number != 0 && !g_saves.empty() && g_saves.back().number == g_match_save.number;
+// Forgets the ones that are gone: a load drops newer saves, and a test or an online round may drop all.
+void UpdateMatchSaves() {
+    std::erase_if(g_match_saves.saves, [](const MatchSave& save) -> bool {
+        return std::ranges::find(g_saves, save.number, &SaveInfo::number) == g_saves.end();
+    });
+}
+
+// Where it is in g_saves, if it is still there.
+auto FindMatchSave(uint32_t place) -> std::optional<size_t> {
+    const auto save = std::ranges::find(g_match_saves.saves, place, &MatchSave::place);
+    if (save == g_match_saves.saves.end()) { return {}; }
+    return static_cast<size_t>(std::ranges::find(g_saves, save->number, &SaveInfo::number) - g_saves.begin());
+}
+
+// Drops one save between others.
+void DropSave(size_t index) {
+    EnterCriticalSection(&g_heap_lock);
+    g_saves[index - 1].blocks_before.merge(g_saves[index].blocks_before);  // keeps the older one of two
+    g_saves.erase(g_saves.begin() + static_cast<ptrdiff_t>(index));
+    g_store.Drop(index);
+    LeaveCriticalSection(&g_heap_lock);
 }
 
 // After each tick, because a new match can get the same address as the last one.
-void ForgetOldMatchSave() {
-    if (g_match_save.number == 0) {
+void ForgetOldMatchSaves() {
+    if (g_match_saves.saves.empty()) {
         return;
     }
     const uint32_t battle = BattleOnScreen();
-    if (battle != 0 && battle == g_match_save.battle && RoundOf(battle) == g_match_save.round) {
+    if (battle != 0 && battle == g_match_saves.battle && RoundOf(battle) == g_match_saves.round) {
         return;
     }
-    if (MatchSaveIsThere()) {
+    UpdateMatchSaves();
+    if (!g_match_saves.saves.empty()) {
         ForgetSaves();
     }
-    g_match_save = {};
+    g_match_saves.saves.clear();
 }
 
 auto SavingIsBusy() -> bool {
@@ -1552,9 +1576,7 @@ auto SavingIsBusy() -> bool {
     return g_app == 0 || OnlineRoundRunning();
 }
 
-}  // namespace
-
-auto SaveMatch() -> BsimSaveResult {
+auto SaveAt(uint32_t place) -> BsimSaveResult {
     if (SavingIsBusy()) {
         return BsimSaveResult::kNotNow;
     }
@@ -1562,20 +1584,46 @@ auto SaveMatch() -> BsimSaveResult {
     if (battle == 0) {
         return BsimSaveResult::kNoMatch;
     }
-    Save(1);
-    g_match_save = {.number = g_saves.back().number, .battle = battle, .round = RoundOf(battle)};
+    UpdateMatchSaves();
+    const std::optional<size_t> replaced = FindMatchSave(place);
+    // Far below what would be too much, because we only know what a save needs once it is made. Replacing
+    // one is always possible, and so is the shared save.
+    if (!replaced && place != kSharedPlace && g_store.UndoPages() * kPageSize >= kMostSlotBytes) {
+        return BsimSaveResult::kNoRoom;
+    }
+    if (g_match_saves.saves.empty()) {
+        Save(1);
+    } else if (replaced == 0U) {
+        Save(g_saves.size());  // drops it, as the oldest one
+    } else {
+        Save(g_saves.size() + 1);
+        if (replaced) { DropSave(*replaced); }
+    }
+    std::erase_if(g_match_saves.saves, [place](const MatchSave& save) -> bool { return save.place == place; });
+    g_match_saves.saves.push_back({.place = place, .number = g_saves.back().number});
+    g_match_saves.battle = battle;
+    g_match_saves.round = RoundOf(battle);
     return BsimSaveResult::kDone;
 }
 
-auto LoadMatch() -> BsimSaveResult {
+auto LoadFrom(uint32_t place) -> BsimSaveResult {
     if (SavingIsBusy()) {
         return BsimSaveResult::kNotNow;
     }
     if (BattleOnScreen() == 0) {
         return BsimSaveResult::kNoMatch;
     }
-    return MatchSaveIsThere() && Load(0) ? BsimSaveResult::kDone : BsimSaveResult::kNoSave;
+    UpdateMatchSaves();
+    const std::optional<size_t> index = FindMatchSave(place);
+    return index && Load(g_saves.size() - 1 - *index) ? BsimSaveResult::kDone : BsimSaveResult::kNoSave;
 }
+
+}  // namespace
+
+auto SaveMatch() -> BsimSaveResult { return SaveAt(kSharedPlace); }
+auto LoadMatch() -> BsimSaveResult { return LoadFrom(kSharedPlace); }
+auto SaveSlot(uint32_t place) -> BsimSaveResult { return SaveAt(place); }
+auto LoadSlot(uint32_t place) -> BsimSaveResult { return LoadFrom(place); }
 
 void AroundTick(uintptr_t app, void (*run_tick)()) {
     if (g_game_thread == 0) {
@@ -1627,7 +1675,7 @@ void AroundTick(uintptr_t app, void (*run_tick)()) {
         run_tick();
 #endif
     }
-    ForgetOldMatchSave();
+    ForgetOldMatchSaves();
     SoundsAfterRealTick();
     ++g_tick;
     DrawingStartsNow();

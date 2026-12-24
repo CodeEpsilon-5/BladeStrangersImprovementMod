@@ -92,6 +92,8 @@ extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> 
     extension.describe_memory = &LogDiffFromSave;
     extension.save_match = &SaveMatch;
     extension.load_match = &LoadMatch;
+    extension.save_slot = &SaveSlot;
+    extension.load_slot = &LoadSlot;
     return &extension;
 }
 

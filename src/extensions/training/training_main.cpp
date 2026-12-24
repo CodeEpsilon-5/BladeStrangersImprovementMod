@@ -57,6 +57,9 @@ auto MessageFor(BsimSaveResult result) -> const char* {
         case BsimSaveResult::kNoMatch: return "No fight";
         case BsimSaveResult::kNoSave: return "Nothing saved in this round";
         case BsimSaveResult::kNotNow: return "Not now";
+        // Only for slots, which this doesn't use.
+        case BsimSaveResult::kNoSlot:
+        case BsimSaveResult::kNoRoom: break;
     }
     return "";
 }

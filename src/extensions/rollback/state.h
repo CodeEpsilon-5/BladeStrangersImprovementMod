@@ -58,10 +58,13 @@ void ForEachMainBlock(const std::function<void(uintptr_t, uint32_t size)>& visit
 
 void ForgetSaves();
 
-// For extensions, offline: one save, which only counts for the round it was made in. Call them before
-// AroundTick on the same thread, never from inside a tick.
+// For extensions, offline: saves that only count for the round they were made in. Call them before
+// AroundTick on the same thread, never from inside a tick. The saves are one chain, as in an online round, so a
+// load drops all that are newer than its save.
 auto SaveMatch() -> BsimSaveResult;
 auto LoadMatch() -> BsimSaveResult;
+auto SaveSlot(uint32_t place) -> BsimSaveResult;  // any number below UINT32_MAX
+auto LoadSlot(uint32_t place) -> BsimSaveResult;
 
 // For online rounds: memory that loads must leave alone, because other threads work with it.
 // Each belongs to an allocated block; if that block is freed, its memory is ordinary again.

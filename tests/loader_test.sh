@@ -29,12 +29,14 @@ make_extension dlls/copy.dll alpha kUnchanged kAnytime
 make_extension dlls/beta.dll beta kUnchanged kRestart
 make_extension dlls/changes.dll changes kChanged kAnytime
 make_extension dlls/false_rollback.dll rollback kUnchanged kAnytime
-make_extension dlls/trainer.dll trainer kOffline kAnytime -DFUNCTION=kUpdateDevice
+make_extension dlls/trainer.dll trainer kOffline kAnytime '-DFUNCTION=kUpdateDevice -DLIST=&Choose'
 make_extension dlls/stuck.dll stuck kOffline kAnytime "-DSTUCK -DFUNCTION=kJoystickRefresh"
 # Names that don't fit their setting.
 make_extension dlls/wrong_count.dll wrongcount kUnchanged kAnytime '-DNAMES={"list",kNames,2}'
 make_extension dlls/wrong_key.dll wrongkey kUnchanged kAnytime '-DNAMES={"other",kNames,3}'
 make_extension dlls/wrong_twice.dll twice kUnchanged kAnytime '-DNAMES={"list",kNames,3},{"list",kNames,3}'
+# A list without a function.
+make_extension dlls/wrong_list.dll wronglist kUnchanged kAnytime -DLIST=nullptr
 make_extension crash.dll crash kUnchanged kAnytime -DCRASH
 cp "$O/steam_api.dll" "$O/dlls/other.dll"
 echo "notes" > "$O/dlls/readme.txt"

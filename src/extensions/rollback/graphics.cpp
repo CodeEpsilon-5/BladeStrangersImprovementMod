@@ -136,7 +136,7 @@ auto GraphicsInit() -> bool {
 void GraphicsBeforeSave(uint32_t newest, uint32_t oldest) {
     HookPointer(addr::kGlGenBuffers, &GenBuffersHook, g_buffers.real_create);
     HookPointer(addr::kGlDeleteBuffers, &DeleteBuffersHook, g_buffers.real_delete);
-    TexturesAfterSave(newest);
+    TexturesAfterSave(newest, oldest);
     if (g_buffers.real_create != nullptr && g_buffers.real_delete != nullptr) { g_buffers.BeforeSave(newest, oldest); }
     g_textures.BeforeSave(newest, oldest);
 }

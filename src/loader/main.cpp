@@ -19,6 +19,7 @@
 #include "dll_hash.h"
 #include "early_start.h"
 #include "extensions.h"
+#include "frame_times.h"
 #include "freeze.h"
 #include "game_tick.h"
 #include "iat.h"
@@ -101,10 +102,11 @@ void InstallProbes() {
 // drawing time is measured without the menu, and the hotkeys see what the game sees.
 decltype(&SwapBuffers) g_real_swap = nullptr;
 auto WINAPI SwapHook(HDC device_context) -> BOOL {
+    FrameTimesDrawn();
     FreezeFrame();
     ControllersUpdate();
     MenuDraw(device_context);
-    return g_real_swap(device_context);
+    return FrameTimesShow(g_real_swap, device_context);
 }
 decltype(&GetKeyboardState) g_real_keyboard = nullptr;
 auto WINAPI KeyboardHook(PBYTE keys) -> BOOL {
@@ -169,6 +171,7 @@ void InitOnce(const char* when) {
 #endif
     ControllersInit();  // before the menu, whose hook calls ControllersUpdate
     InstallMenu();
+    FrameTimesInit();
     if (!RematchInit()) { Log("no rematches after online matches"); }
     FreezeInit(true);
     LateMessagesInit();

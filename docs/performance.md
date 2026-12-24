@@ -88,6 +88,8 @@ Play an online match with a release build on two PCs, and look for these lines i
 
 - `time per tick`: average, median, 99% and worst, for all ticks and for ticks with a rollback
 - `slow:` the slowest ticks, and what took the time: the game's ticks, loading, saving or GekkoNet
+- `frames:` (from 0.6.0) the frame rate and where the time of each frame goes. It is there when the game starts, and
+  later whenever frames are slow
 - `rollbacks`: how many there were, and how long the longest was
 
 A normal build also has a stress test for a match on one PC: F4 goes back 7 ticks on every tick. Its extra checks make

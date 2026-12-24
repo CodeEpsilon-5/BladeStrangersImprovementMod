@@ -60,6 +60,7 @@ add_library(bsrollback SHARED
     src/loader/dll_hash.cpp
     src/loader/early_start.cpp
     src/loader/extensions.cpp
+    src/loader/frame_times.cpp
     src/loader/freeze.cpp
     src/loader/game_tick.cpp
     src/loader/hook_minhook.cpp

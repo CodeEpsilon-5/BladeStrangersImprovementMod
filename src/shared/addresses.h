@@ -108,6 +108,8 @@ constexpr uint32_t kIatLeaveCriticalSection = 0x44E0F8;
 
 // Presentation: the only SwapBuffers call in the game.
 constexpr uint32_t kSwapBuffersFn = 0x302B50;
+constexpr uint32_t kIatSleep = 0x44E164;
+constexpr uint32_t kIatGlFlush = 0x44E234;  // once per frame, right before kSwapBuffersFn
 
 // Input manager update: polls all devices once per logic tick (this = input manager).
 constexpr uint32_t kInputUpdate = 0x2C2530;
@@ -220,6 +222,12 @@ constexpr uint32_t kRoundFlags = 0x50, kRoundBeingRead = 2;
 // GameApp: the running fight, and whether menus are open over it.
 constexpr uint32_t kGameAppPtr = 0x5F0860;
 constexpr uint32_t kAppMenusOpen = 0x9E0, kAppBattle = 0x9E4;
+// The game measures its own frames (0x6B38F0, 0x6B3520).
+constexpr uint32_t kAppPacing = 0x20;  // what sets the speed, from the V-Sync option. It applies when its screen is left
+constexpr uint32_t kPacingVsync = 1;   // swap interval 1, and no wait of its own
+constexpr uint32_t kPacingTimer = 2;   // swap interval 0, and Sleep for the rest of 16.67 ms
+constexpr uint32_t kAppTicks = 0x50;   // counts the ticks
+constexpr uint32_t kAppDrawTime = 0xAC, kAppUpdateTime = 0xB0;  // floats: us for this frame's drawing and ticks
 constexpr uint32_t kBattlePlayerSize = 0x4EA8;   // in the fight object, per player:
 constexpr uint32_t kBattlePlayerDevice = 0x994C;  // index into kInputPlayersOffset
 constexpr uint32_t kBattlePlayerFighter = 0x9968;  // handle in the object table

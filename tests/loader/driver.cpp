@@ -354,6 +354,29 @@ void Loading() {
     At<volatile int>(2) = 0;
 }
 
+// Frames that wait 20 ms with the game's own Sleep, then the same after the player switches V-Sync off.
+void SlowFrames() {
+    static uint8_t app[0x1000];
+    const auto address = reinterpret_cast<uintptr_t>(app);
+    auto& game_app = At<uint32_t>(Game(addr::kGameAppPtr));
+    const uint32_t old_app = game_app;
+    game_app = uint32_t(address);
+    At<float>(address + addr::kAppUpdateTime) = 2000;
+    At<float>(address + addr::kAppDrawTime) = 3000;
+    for (const uint32_t pacing : {addr::kPacingVsync, addr::kPacingTimer}) {
+        At<uint32_t>(address + addr::kAppPacing) = pacing;
+        for (int i = 0; i < 125; ++i) {
+            At<uint32_t>(address + addr::kAppTicks) += 2;
+            At<decltype(&Sleep)>(Game(addr::kIatSleep))(20);
+            At<decltype(&glFlush)>(Game(addr::kIatGlFlush))();
+            At<decltype(&SwapBuffers)>(Game(addr::kIatSwapBuffers))(g_dc);
+        }
+    }
+    game_app = old_app;
+    CHECK(InOrder({"frames: V-Sync on, ", "(asked for 20.00), 2.00 for 2.00 ticks, 3.00 drawing", "frames:   by length: 0 up to 15 ms",
+                   "frames: V-Sync off, ", "(asked for 20.00), 2.00 for 2.00 ticks, 3.00 drawing"}));
+}
+
 }  // namespace
 
 extern "C" __declspec(dllexport) int __cdecl Run() {
@@ -474,6 +497,7 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     Click(window, 200, 66);
     Picture(name + "-extensions.ppm");
     if (many) Switching(window, entry, plain);
+    if (name == "normal") SlowFrames();
     CHECK(Logged("menu: opened"));
     CHECK(!Logged("CRASH"));
     puts(g_failed ? "  FAILED" : "  PASS");

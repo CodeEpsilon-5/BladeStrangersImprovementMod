@@ -2,14 +2,19 @@
 // Everything we know about game.exe, as RVAs (Ghidra address minus 0x400000).
 // Build: Steam release, game.exe 7,033,944 bytes, PE timestamp 2021-03-30.
 // See docs/findings.md for how each one was found and how sure we are.
+#include <array>
 #include <cstdint>
 
 namespace bsr::addr {
 
+constexpr uint32_t kCodeBegin = 0x1000, kCodeEnd = 0x44E000;  // .text; .rdata starts where it ends
+constexpr uint32_t kImageSize = 0x6EC000;                     // all of game.exe in memory
+constexpr uint32_t kLowestAddress = 0x10000;                  // nothing is ever mapped below this
+
 // The original entry point, after SteamStub has decrypted .text. We wait until these
 // bytes appear before hooking anything (at DllMain time the code is still encrypted).
 constexpr uint32_t kOriginalEntry = 0x3F2040;
-constexpr uint8_t kOriginalEntryBytes[] = {0xE8, 0x39, 0x09, 0x00, 0x00};
+constexpr std::array<uint8_t, 5> kOriginalEntryBytes = {0xE8, 0x39, 0x09, 0x00, 0x00};
 
 // RRandomXor32 (xorshift128). Two global instances; state is 4 dwords at +4..+0x10.
 constexpr uint32_t kRngA = 0x5E2428;        // pointer to it kept at kRngAPtr
@@ -18,9 +23,12 @@ constexpr uint32_t kRngState = 4, kRngStateSize = 16;  // before it is the vtabl
 // is generation << 12 | (slot + 1); an object keeps its own at +4, its position at +0x5C.
 constexpr uint32_t kObjectTable = 0x5F1538;
 constexpr uint32_t kObjectSlots = 1024;
+constexpr uint32_t kObjectPositionSize = 12;
 constexpr uint32_t kObjectPosition = 0x5C;  // x, y, z floats
 constexpr uint32_t kBattleModePtr = 0x5F08EC;  // LGameMode_battle, 0 outside a match
 constexpr uint32_t kBattleState = 0x20;        // docs/rematch.md; 0x11 is the fight itself
+constexpr uint32_t kBattleIntro = 9;          // the first state of a round with a picture
+constexpr uint32_t kBattleRoundSize = 12;
 constexpr uint32_t kBattleRound = 0x50;        // +0x50 round, +0x58 timer in ticks, +0x74 result
 constexpr uint32_t kRngB = 0x5E243C;        // pointer to it kept at kRngBPtr
 constexpr uint32_t kRngAPtr = 0x5F36F0;     // 168 code references
@@ -42,6 +50,9 @@ constexpr uint32_t kSoundFadeList = 0x5EA7E8;
 constexpr uint32_t kSoundVoicesOffset = 0x88;  // sound manager: 32 voice pointers
 constexpr uint32_t kSoundVoiceCount = 32;
 constexpr uint32_t kSoundDataVtable = 0x565270;
+constexpr uint32_t kSoundDataSize = 0x48, kSoundDataCounts = 0x3C, kSoundDataCountsSize = 8;
+constexpr uint32_t kVoiceSize = 0x34, kVoiceStatePtr = 0x28;  // a voice, and in there its state or 0
+constexpr uint32_t kVoiceStateSize = 0x38;
 constexpr uint32_t kSoundDataInUse = 0x61F00C;  // how many RSoundData exist: a count of the pool they come from
 // Character voice lines: 32 slots of 0x18 bytes, +0 = RSoundData. A slot is freed (0x697870)
 // only when its sound's play count (+0x40) is 0; with no free slot a line isn't played (0x697B90).
@@ -212,6 +223,7 @@ constexpr uint32_t kAppMenusOpen = 0x9E0, kAppBattle = 0x9E4;
 constexpr uint32_t kBattlePlayerSize = 0x4EA8;   // in the fight object, per player:
 constexpr uint32_t kBattlePlayerDevice = 0x994C;  // index into kInputPlayersOffset
 constexpr uint32_t kBattlePlayerFighter = 0x9968;  // handle in the object table
+constexpr uint32_t kFighterGaugesSize = 10;
 constexpr uint32_t kFighterGauges = 0x1BDA;        // health, recoverable, maximum, skill gauge, ...: 16 bits each
 constexpr uint32_t kBattlePlayerKeys = 0x9988;    // key table for kReadButtons
 constexpr uint32_t kInputPlayersOffset = 0x04;    // input manager: device pointers by that index

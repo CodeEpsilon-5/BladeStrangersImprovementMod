@@ -14,7 +14,7 @@ inline auto KnowsSession(uintptr_t manager, uintptr_t event) -> bool {
     for (uint32_t i = 0; i < count; ++i) {
         const uintptr_t entry = AsPointer<uint32_t*>(manager + addr::kSessionList)[i];
         const uintptr_t session = *AsPointer<uint32_t*>(entry + 4);
-        if (session && *AsPointer<uint64_t*>(session + addr::kSessionId) == wanted) return true;
+        if (session != 0 && *AsPointer<uint64_t*>(session + addr::kSessionId) == wanted) { return true; }
     }
     return false;
 }

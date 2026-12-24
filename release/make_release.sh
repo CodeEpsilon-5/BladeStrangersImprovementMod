@@ -78,8 +78,8 @@ grep -A5 "warning:" "$TMP/build.log" || true
 
 DL=$TMP/$NAME
 SYM=$TMP/$NAME-symbols
-mkdir -p "$DL/bsim" "$SYM"
-for dll in winmm.dll bsim/bsim_rollback.dll; do
+mkdir -p "$DL/bsim/extensions" "$SYM"
+for dll in winmm.dll bsim/extensions/bsim_rollback.dll; do
     i686-w64-mingw32-objcopy --only-keep-debug "build/$dll" "$SYM/$(basename "$dll").debug"
     i686-w64-mingw32-strip -o "$DL/$dll" "build/$dll"
 done
@@ -102,7 +102,7 @@ hash_of() {
 }
 cd "$SRC"
 fill_in release/NOTES.md |
-    sed "s/@WINMM_HASH@/$(hash_of winmm.dll)/; s/@ROLLBACK_HASH@/$(hash_of bsim/bsim_rollback.dll)/" |
+    sed "s/@WINMM_HASH@/$(hash_of winmm.dll)/; s/@ROLLBACK_HASH@/$(hash_of bsim/extensions/bsim_rollback.dll)/" |
     if [ -n "$CANDIDATE" ]; then
         sed '/^<!-- candidate/d; /^candidate -->/d'
     else

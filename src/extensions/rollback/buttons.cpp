@@ -62,7 +62,7 @@ auto ReadLiveButtons(uintptr_t device) -> Buttons { return ReadLiveButtons(devic
 
 auto ReadLiveButtons(uintptr_t device, uintptr_t key_table) -> Buttons {
     Buttons buttons = {};
-    if (device) bsr_call_read_buttons(device, AsPointer<const void*>(key_table), &buttons);
+    if (device != 0) { bsr_call_read_buttons(device, AsPointer<const void*>(key_table), &buttons); }
     return buttons;
 }
 

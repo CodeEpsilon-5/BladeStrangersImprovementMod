@@ -2,7 +2,7 @@
 
 namespace bsr {
 
-// The game's tick, 60 times a second. Hands it to the extension that wants to replay ticks, if there is one.
+// The game's tick, 60 times a second. Hands it to the extensions that want to run around it.
 auto GameTickInit() -> bool;
 
 }  // namespace bsr

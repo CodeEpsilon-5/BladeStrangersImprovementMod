@@ -7,6 +7,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
@@ -19,6 +20,7 @@
 
 #include "extensions.h"
 #include "hud_view.h"
+#include "import.h"
 #include "loader_version.h"
 #include "lobby.h"
 #include "log.h"
@@ -29,6 +31,16 @@
 
 namespace bsr {
 namespace {
+
+constexpr size_t kMostMessages = 1000;     // waiting for the next frame
+constexpr LPARAM kWasDown = 1 << 30;       // WM_KEYDOWN: a repeat
+constexpr BYTE kKeyDown = 0x80;            // GetKeyboardState
+constexpr int kScanCodeShift = 16, kExtendedShift = 24;  // GetKeyNameText
+constexpr size_t kNameSize = 64, kNoteSize = 256;
+constexpr size_t kMostNotes = 6;           // on the screen
+constexpr size_t kMostContexts = 20;       // of OpenGL that the menu starts over in
+constexpr int kMostErrors = 10;            // of OpenGL to clear before drawing
+constexpr UINT kFontNameRoom = 32;         // for the folder and file of a font
 
 std::atomic<bool> g_open{false};
 std::atomic<bool> g_picking_key{false};  // the next key press becomes the menu key
@@ -48,7 +60,7 @@ bool g_unicode = false;
 
 void Queue(UINT msg, WPARAM wparam, LPARAM lparam) {
     std::lock_guard hold(g_message_lock);
-    if (g_messages.size() < 1000) g_messages.push_back({msg, wparam, lparam});
+    if (g_messages.size() < kMostMessages) { g_messages.push_back({msg, wparam, lparam}); }
 }
 
 auto ToGame(HWND window, UINT msg, WPARAM wparam, LPARAM lparam) -> LRESULT {
@@ -60,56 +72,59 @@ auto CALLBACK WindowProc(HWND window, UINT msg, WPARAM wparam, LPARAM lparam) ->
     switch (msg) {
         case WM_KEYDOWN:
         case WM_SYSKEYDOWN: {
-            bool repeat = lparam & (1 << 30);
+            bool repeat = (lparam & kWasDown) != 0;
             if (g_picking_key && !repeat) {
                 Queue(msg, wparam, lparam);
                 return 0;
             }
-            if (int(wparam) == g_settings.menu_key) {
-                if (!repeat) Queue(msg, wparam, lparam);
+            const int menu_key = g_settings.menu_key;
+            if (const auto key_code = int(wparam); key_code == menu_key) {
+                if (!repeat) { Queue(msg, wparam, lparam); }
                 return 0;
             }
-            if (!open) break;
+            if (!open) { break; }
             Queue(msg, wparam, lparam);
-            if (msg == WM_SYSKEYDOWN) break;  // Alt+F4 and Alt+Enter keep working
+            if (msg == WM_SYSKEYDOWN) {
+                break;  // Alt+F4 and Alt+Enter keep working
+            }
             return 0;
         }
         case WM_KEYUP:
         case WM_SYSKEYUP:
             // The game gets these too, or a key held while the menu opened would stay down.
-            Queue(msg, wparam, lparam);
-            break;
         case WM_KILLFOCUS:
             Queue(msg, wparam, lparam);
             break;
         case WM_CHAR:
-            if (open) return 0;
+            if (open) { return 0; }
             break;
         case WM_MOUSEMOVE:
         case WM_LBUTTONUP:
         case WM_RBUTTONUP:
-            if (open) Queue(msg, wparam, lparam);
+            if (open) { Queue(msg, wparam, lparam); }
             break;
         case WM_LBUTTONDOWN:
         case WM_LBUTTONDBLCLK:
         case WM_RBUTTONDOWN:
         case WM_RBUTTONDBLCLK:
         case WM_MOUSEWHEEL:
-            if (!open) break;
+            if (!open) { break; }
             Queue(msg, wparam, lparam);
             return 0;
         case WM_SETCURSOR:
-            if (!open || LOWORD(lparam) != HTCLIENT) break;
+            if (!open || LOWORD(lparam) != HTCLIENT) { break; }
             SetCursor(nullptr);  // the menu draws its own
             return TRUE;
+        default:
+            break;
     }
     return ToGame(window, msg, wparam, lparam);
 }
 
 void WatchWindow(HWND window) {
-    if (window == g_window) return;
+    if (window == g_window) { return; }
     g_window = window;
-    g_unicode = IsWindowUnicode(window);
+    g_unicode = IsWindowUnicode(window) != 0;
     // The procedure may be called before SetWindowLong returns, so it is stored first.
     g_game_proc = AsPointer<WNDPROC>(g_unicode ? GetWindowLongPtrW(window, GWLP_WNDPROC)
                                              : GetWindowLongPtrA(window, GWLP_WNDPROC));
@@ -134,13 +149,16 @@ auto KeyFor(int key_code) -> ImGuiKey {
 }
 
 auto KeyName(int key_code) -> std::string {
-    UINT scan = MapVirtualKeyW(key_code, MAPVK_VK_TO_VSC);
+    UINT scan = MapVirtualKeyW(UINT(key_code), MAPVK_VK_TO_VSC);
     bool extended = (key_code >= VK_PRIOR && key_code <= VK_DOWN) || key_code == VK_INSERT || key_code == VK_DELETE;
-    char name[64];
-    if (key_code >= VK_F1 && key_code <= VK_F24) snprintf(name, sizeof(name), "F%d", key_code - VK_F1 + 1);
-    else if (!GetKeyNameTextA((scan << 16) | (extended << 24), name, sizeof(name)))
-        snprintf(name, sizeof(name), "key %#x", key_code);
-    return name;
+    std::array<char, kNameSize> name;
+    if (key_code >= VK_F1 && key_code <= VK_F24) {
+        snprintf(name.data(), name.size(), "F%d", key_code - VK_F1 + 1);
+    } else if (GetKeyNameTextA(LONG(scan << kScanCodeShift) | (static_cast<LONG>(extended) << kExtendedShift),
+                               name.data(), name.size()) == 0) {
+        snprintf(name.data(), name.size(), "key %#x", key_code);
+    }
+    return name.data();
 }
 
 void HandleMessages() {
@@ -157,10 +175,10 @@ void HandleMessages() {
                 int key_code = int(message.w);
                 if (g_picking_key) {
                     if (UsableMenuKey(key_code)) {
-                              g_settings.menu_key = key_code;
-                              SettingsSave();
+                        g_settings.menu_key = key_code;
+                        SettingsSave();
                     } else if (key_code != VK_ESCAPE) {
-                              Notify("%s can't be the menu key.", KeyName(key_code).c_str());
+                        Notify("%s can't be the menu key.", KeyName(key_code).c_str());
                     }
                     g_picking_key = false;
                 } else if (key_code == g_settings.menu_key || (key_code == VK_ESCAPE && g_open)) {
@@ -172,7 +190,7 @@ void HandleMessages() {
             }
             case WM_KEYUP:
             case WM_SYSKEYUP:
-                if (ImGuiKey key = KeyFor(int(message.w))) imgui_io.AddKeyEvent(key, false);
+                if (ImGuiKey key = KeyFor(int(message.w))) { imgui_io.AddKeyEvent(key, false); }
                 break;
             case WM_KILLFOCUS:
                 g_picking_key = false;
@@ -196,6 +214,8 @@ void HandleMessages() {
             case WM_MOUSEWHEEL:
                 imgui_io.AddMouseWheelEvent(0, float(GET_WHEEL_DELTA_WPARAM(message.w)) / WHEEL_DELTA);
                 break;
+            default:
+                break;
         }
     }
 }
@@ -207,19 +227,20 @@ struct Note {
     DWORD start;
 };
 constexpr DWORD kNoteMs = 10000;
+constexpr float kNoteAlpha = 0.8F;
 std::deque<Note> g_notes;
 
 void DrawNotes() {
     DWORD now = GetTickCount();
-    while (!g_notes.empty() && now - g_notes.front().start > kNoteMs) g_notes.pop_front();
-    if (g_notes.empty()) return;
+    while (!g_notes.empty() && now - g_notes.front().start > kNoteMs) { g_notes.pop_front(); }
+    if (g_notes.empty()) { return; }
     const ImGuiViewport* view = ImGui::GetMainViewport();
     float pad = ImGui::GetFontSize();
     ImGui::SetNextWindowPos({view->WorkPos.x + pad, view->WorkPos.y + view->WorkSize.y - pad}, 0, {0, 1});
-    ImGui::SetNextWindowBgAlpha(0.8f);
+    ImGui::SetNextWindowBgAlpha(kNoteAlpha);
     ImGui::Begin("##notes", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
-    for (const Note& note : g_notes) ImGui::TextUnformatted(note.text.c_str());
+    for (const Note& note : g_notes) { ImGui::TextUnformatted(note.text.c_str()); }
     ImGui::End();
 }
 
@@ -236,7 +257,7 @@ void NoticeModUsers() {
     }
     lobby = current.id;
     for (const LobbyPlayer& player : current.players) {
-        if (player.self || !player.HasMod() || !known.insert(player.id).second) continue;
+        if (player.self || !player.HasMod() || !known.insert(player.id).second) { continue; }
         const ExtensionEntry* rollback = player.mod.Find(kRollbackId);
         if (rollback == nullptr || !rollback->working) {
             Notify("%s has the Improvement Mod, but rollback doesn't work on their PC.", player.name.c_str());
@@ -251,42 +272,43 @@ void NoticeModUsers() {
 
 // ---- The menu
 
-const ImVec4 kGood = {0.45f, 0.90f, 0.55f, 1}, kWarn = {1.00f, 0.78f, 0.35f, 1};
+constexpr ImVec4 kGood = {0.45F, 0.90F, 0.55F, 1}, kWarn = {1.00F, 0.78F, 0.35F, 1};
 
 // Saves once the player lets go of the widget before this call, not on every step of a drag.
 void SaveWhenDone() {
-    if (ImGui::IsItemDeactivatedAfterEdit()) SettingsSave();
+    if (ImGui::IsItemDeactivatedAfterEdit()) { SettingsSave(); }
 }
 
 void Slider(const char* label, std::atomic<int>& value, int lowest, int highest, const char* format) {
     int edited = value;
-    if (ImGui::SliderInt(label, &edited, lowest, highest, format, ImGuiSliderFlags_AlwaysClamp)) value = edited;
+    if (ImGui::SliderInt(label, &edited, lowest, highest, format, ImGuiSliderFlags_AlwaysClamp)) { value = edited; }
     SaveWhenDone();
 }
 
 void Checkbox(const char* label, std::atomic<bool>& value) {
     bool edited = value;
-    if (!ImGui::Checkbox(label, &edited)) return;
+    if (!ImGui::Checkbox(label, &edited)) { return; }
     value = edited;
     SettingsSave();
 }
 
 // The settings of an extension, in the order of its list.
-void ExtensionSettings(const BsimExtension& extension) {
-    for (uint32_t i = 0; i < extension.setting_count; ++i) {
-        const BsimSetting& setting = extension.settings[i];
-        int value = ExtensionSetting(i);
+void ExtensionSettings(uint32_t extension) {
+    const BsimExtension* offers = ActiveExtension(extension);
+    for (uint32_t i = 0; i < offers->setting_count; ++i) {
+        const BsimSetting& setting = offers->settings[i];
+        int value = ExtensionSetting({.extension = extension, .setting = i});
         if (setting.format != nullptr) {
             if (ImGui::SliderInt(setting.label, &value, setting.lowest, setting.highest, setting.format, ImGuiSliderFlags_AlwaysClamp)) {
-                ChangeExtensionSetting(i, value);
+                ChangeExtensionSetting({.extension = extension, .setting = i}, value);
             }
             // Once the player lets go, not on every step of a drag.
             if (ImGui::IsItemDeactivatedAfterEdit()) {
-                SaveExtensionSettings();
+                SaveExtensionSettings(extension);
             }
         } else if (bool enabled = value != 0; ImGui::Checkbox(setting.label, &enabled)) {
-            ChangeExtensionSetting(i, enabled ? 1 : 0);
-            SaveExtensionSettings();
+            ChangeExtensionSetting({.extension = extension, .setting = i}, enabled ? 1 : 0);
+            SaveExtensionSettings(extension);
         }
         if (setting.note != nullptr) {
             ImGui::TextDisabled("%s", setting.note);
@@ -302,7 +324,7 @@ void NetplayTab() {
         ImGui::PopStyleColor();
         return;
     }
-    const BsimExtension* rollback = Rollback();
+    const BsimDeclaration* rollback = Rollback();
     if (rollback == nullptr) {
         return;  // not loaded yet
     }
@@ -310,8 +332,62 @@ void NetplayTab() {
     ImGui::TextWrapped("It is used when both fighters have a version that works with the other's. The Lobby tab shows that. "
                        "Others in the room can watch, with or without the mod.");
     ImGui::Spacing();
-    ExtensionSettings(*rollback);
-    ImGui::TextDisabled("Rollback %s, network version %d", rollback->version, rollback->network_version);
+    ExtensionSettings(kRollbackIndex);
+    ImGui::TextDisabled("Rollback %s, network version %d", StatusOf(kRollbackIndex).version.c_str(), rollback->network_version);
+}
+
+void ExtensionsTab() {
+    ImGui::TextWrapped("DLLs in the bsim\\extensions folder. Only use ones from people you trust: they can do anything on your PC.");
+    ImGui::Spacing();
+    if (ExtensionCount() == 0) {
+        ImGui::TextDisabled("There are none.");
+    }
+    for (uint32_t i = 0; i < ExtensionCount(); ++i) {
+        const ExtensionStatus status = StatusOf(i);
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Separator();
+        const std::string name = status.id.empty() ? status.file : status.id + " " + status.version;
+        bool wanted = status.wanted;
+        if (!status.has_switch) {
+            ImGui::TextUnformatted(name.c_str());
+        } else if (ImGui::Checkbox(name.c_str(), &wanted)) {
+            SwitchExtension(i, wanted);
+        }
+        ImGui::SameLine();
+        if (status.active) {
+            ImGui::TextColored(kGood, "On");
+        } else {
+            ImGui::TextColored(kWarn, "%s", status.has_switch ? "Off" : "Not loaded");
+        }
+        if (!status.id.empty()) {
+            ImGui::TextDisabled("%s", status.file.c_str());
+        }
+        if (!status.note.empty()) {
+            ImGui::TextWrapped("%s", status.note.c_str());
+        }
+        ImGui::PopID();
+    }
+}
+
+// Each extension that is on and has settings gets a tab. The rollback has the Netplay tab instead.
+void TabsOfExtensions(float item_width) {
+    for (uint32_t i = 0; i < ExtensionCount(); ++i) {
+        const BsimExtension* offers = ActiveExtension(i);
+        const ExtensionStatus status = StatusOf(i);
+        if (offers == nullptr || offers->setting_count == 0 || status.id == kRollbackId) {
+            continue;
+        }
+        // Two may have the same name, so ImGui gets the id too.
+        const std::string label = (offers->tab != nullptr ? offers->tab : status.id) + "###extension " + status.id;
+        if (ImGui::BeginTabItem(label.c_str())) {
+            ImGui::Spacing();
+            ImGui::PushItemWidth(item_width);
+            ExtensionSettings(i);
+            ImGui::TextDisabled("%s %s", status.id.c_str(), status.version.c_str());
+            ImGui::PopItemWidth();
+            ImGui::EndTabItem();
+        }
+    }
 }
 
 void RollbackCell(const LobbyPlayer& player) {
@@ -329,11 +405,11 @@ void RollbackCell(const LobbyPlayer& player) {
 
 void LobbyTab() {
     const Lobby& lobby = CurrentLobby();
-    if (!lobby.id) {
+    if (lobby.id == 0) {
         ImGui::TextWrapped("You aren't in a lobby. Once you join or create one, this shows who has the mod.");
         return;
     }
-    if (!ImGui::BeginTable("players", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) return;
+    if (!ImGui::BeginTable("players", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) { return; }
     ImGui::TableSetupColumn("Player");
     ImGui::TableSetupColumn("Improvement Mod");
     ImGui::TableSetupColumn("Rollback");
@@ -361,9 +437,12 @@ void LobbyTab() {
 void MenuTab() {
     ImGui::Text("Menu key: %s", KeyName(g_settings.menu_key).c_str());
     ImGui::SameLine();
-    if (g_picking_key) ImGui::TextColored(kWarn, "Press a key, or Escape to cancel");
-    else if (ImGui::Button("Change")) g_picking_key = true;
-    Slider("Menu size", g_settings.menu_scale, 75, 200, "%d%%");
+    if (g_picking_key) {
+        ImGui::TextColored(kWarn, "Press a key, or Escape to cancel");
+    } else if (ImGui::Button("Change")) {
+        g_picking_key = true;
+    }
+    Slider("Menu size", g_settings.menu_scale, kSmallestScale, kLargestScale, "%d%%");
     Checkbox("Tell me when a player with the mod is in my lobby", g_settings.notifications);
 }
 
@@ -371,42 +450,54 @@ void MenuTab() {
 void TestsTab() {
     ImGui::TextWrapped("For testing the mod. Close the menu, then press these during an offline match.");
     ImGui::Spacing();
-    constexpr const char* kKeys[][2] = {{"F3", "GekkoNet test"},      {"F4", "Rollback stress test"},
-                                        {"F5", "Save the match"},     {"F6", "Load the saved match"},
-                                        {"F7", "Determinism test"},   {"F8", "Memory report in the log"},
-                                        {"F9", "Probe report in the log"}};
-    for (auto& [key, what] : kKeys) ImGui::BulletText("%s: %s", key, what);
+    constexpr auto kKeys = std::to_array<std::pair<const char*, const char*>>({{"F3", "GekkoNet test"},
+                                                                               {"F4", "Rollback stress test"},
+                                                                               {"F5", "Save the match"},
+                                                                               {"F6", "Load the saved match"},
+                                                                               {"F7", "Determinism test"},
+                                                                               {"F8", "Memory report in the log"},
+                                                                               {"F9", "Probe report in the log"}});
+    for (const auto& [key, what] : kKeys) { ImGui::BulletText("%s: %s", key, what); }
 }
 #endif
 
 void DrawMenu() {
+    constexpr float kWidth = 34;
+    constexpr float kHeight = 23;  // in font sizes
     const ImGuiViewport* view = ImGui::GetMainViewport();
     float font_size = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos({view->WorkPos.x + 2 * font_size, view->WorkPos.y + 2 * font_size}, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize({std::min(34 * font_size, view->WorkSize.x), std::min(23 * font_size, view->WorkSize.y)});
+    ImGui::SetNextWindowPos({view->WorkPos.x + (2 * font_size), view->WorkPos.y + (2 * font_size)},
+                            ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(
+        {std::min(kWidth * font_size, view->WorkSize.x), std::min(kHeight * font_size, view->WorkSize.y)});
     bool stay = true;
-    char title[64];
-    snprintf(title, sizeof(title), "Blade Strangers Improvement Mod %s###menu", kLoaderVersion);
-    if (ImGui::Begin(title, &stay, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize) &&
+    std::array<char, kNameSize> title;
+    snprintf(title.data(), title.size(), "Blade Strangers Improvement Mod %s###menu", kLoaderVersion);
+    if (ImGui::Begin(title.data(), &stay, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize) &&
         ImGui::BeginTabBar("tabs")) {
-        constexpr std::pair<const char*, void (*)()> kTabs[] = {
-            {"Netplay", &NetplayTab}, {"Lobby", &LobbyTab}, {"Menu", &MenuTab},
+        constexpr auto kTabs = std::to_array<std::pair<const char*, void (*)()>>({
+            {"Netplay", &NetplayTab},
+            {"Lobby", &LobbyTab},
+            {"Extensions", &ExtensionsTab},
+            {"Menu", &MenuTab},
 #if BSR_TESTS
             {"Tests", &TestsTab},
 #endif
-        };
-        for (auto& [name, draw] : kTabs) {
-            if (!ImGui::BeginTabItem(name)) continue;
+        });
+        const float item_width = -12 * font_size;
+        for (const auto& [name, draw] : kTabs) {
+            if (!ImGui::BeginTabItem(name)) { continue; }
             ImGui::Spacing();
-            ImGui::PushItemWidth(-12 * font_size);
+            ImGui::PushItemWidth(item_width);
             draw();
             ImGui::PopItemWidth();
             ImGui::EndTabItem();
         }
+        TabsOfExtensions(item_width);
         ImGui::EndTabBar();
     }
     ImGui::End();
-    if (!stay) g_open = false;
+    if (!stay) { g_open = false; }
 }
 
 // ---- Setup and OpenGL
@@ -415,17 +506,17 @@ void DrawMenu() {
 void AddFonts() {
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;
     fonts->AddFontDefaultVector();
-    wchar_t dir[MAX_PATH];
-    UINT length = GetWindowsDirectoryW(dir, MAX_PATH);
-    if (!length || length > MAX_PATH - 32) return;
+    std::array<wchar_t, MAX_PATH> dir;
+    UINT length = GetWindowsDirectoryW(dir.data(), MAX_PATH);
+    if (length == 0 || length > MAX_PATH - kFontNameRoom) { return; }
     for (const char* file : {"meiryo.ttc", "msgothic.ttc", "msyh.ttc", "simsun.ttc", "malgun.ttf", "gulim.ttc",
                              "segoeui.ttf", "arial.ttf"}) {
-        char path[MAX_PATH * 3];
-        WideCharToMultiByte(CP_UTF8, 0, dir, -1, path, MAX_PATH * 2, nullptr, nullptr);
-        std::string full = std::string(path) + "\\Fonts\\" + file;
-        wchar_t wide[MAX_PATH * 2];
-        MultiByteToWideChar(CP_UTF8, 0, full.c_str(), -1, wide, MAX_PATH * 2);
-        if (GetFileAttributesW(wide) == INVALID_FILE_ATTRIBUTES) continue;
+        std::array<char, MAX_PATH * 3> path;
+        WideCharToMultiByte(CP_UTF8, 0, dir.data(), -1, path.data(), MAX_PATH * 2, nullptr, nullptr);
+        std::string full = std::string(path.data()) + "\\Fonts\\" + file;
+        std::array<wchar_t, MAX_PATH * 2> wide;
+        MultiByteToWideChar(CP_UTF8, 0, full.c_str(), -1, wide.data(), MAX_PATH * 2);
+        if (GetFileAttributesW(wide.data()) == INVALID_FILE_ATTRIBUTES) { continue; }
         ImFontConfig config;
         config.MergeMode = true;
         config.Flags |= ImFontFlags_NoLoadError;
@@ -448,42 +539,47 @@ bool g_failed = false;
 class GameGlState {
 public:
     GameGlState() {
-        if (g_bind_framebuffer) glGetIntegerv(kDrawFramebufferBinding, &framebuffer_);
-        if (framebuffer_) g_bind_framebuffer(kDrawFramebuffer, 0);
+        if (g_bind_framebuffer != nullptr) { glGetIntegerv(kDrawFramebufferBinding, &framebuffer_); }
+        if (framebuffer_ != 0) { g_bind_framebuffer(kDrawFramebuffer, 0); }
         glGetIntegerv(GL_DRAW_BUFFER, &draw_buffer_);
-        if (draw_buffer_ != GL_BACK) glDrawBuffer(GL_BACK);
-        if (g_bind_buffer) glGetIntegerv(kPixelUnpackBufferBinding, &unpack_buffer_);
-        if (unpack_buffer_) g_bind_buffer(kPixelUnpackBuffer, 0);
-        for (int i = 0; i < 2; ++i) {
+        if (draw_buffer_ != GL_BACK) { glDrawBuffer(GL_BACK); }
+        if (g_bind_buffer != nullptr) { glGetIntegerv(kPixelUnpackBufferBinding, &unpack_buffer_); }
+        if (unpack_buffer_ != 0) { g_bind_buffer(kPixelUnpackBuffer, 0); }
+        for (size_t i = 0; i < kSkips.size(); ++i) {
             glGetIntegerv(kSkips[i], &skips_[i]);
-            if (skips_[i]) glPixelStorei(kSkips[i], 0);
+            if (skips_[i] != 0) { glPixelStorei(kSkips[i], 0); }
         }
-        glGetBooleanv(GL_COLOR_WRITEMASK, color_mask_);
+        glGetBooleanv(GL_COLOR_WRITEMASK, color_mask_.data());
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        for (int i = 0; i < kCaps; ++i) {
-            if (kDisabled[i] == GL_ALPHA_TEST && !g_old_style_gl) continue;
+        for (size_t i = 0; i < kCaps; ++i) {
+            if (kDisabled[i] == GL_ALPHA_TEST && !g_old_style_gl) { continue; }
             on_[i] = glIsEnabled(kDisabled[i]);
-            if (on_[i]) glDisable(kDisabled[i]);
+            if (on_[i] != 0) { glDisable(kDisabled[i]); }
         }
     }
     ~GameGlState() {
-        for (int i = 0; i < kCaps; ++i)
-            if (on_[i]) glEnable(kDisabled[i]);
+        for (size_t i = 0; i < kCaps; ++i) {
+            if (on_[i] != 0) { glEnable(kDisabled[i]); }
+        }
         glColorMask(color_mask_[0], color_mask_[1], color_mask_[2], color_mask_[3]);
-        for (int i = 0; i < 2; ++i)
-            if (skips_[i]) glPixelStorei(kSkips[i], skips_[i]);
-        if (unpack_buffer_) g_bind_buffer(kPixelUnpackBuffer, unpack_buffer_);
-        if (draw_buffer_ != GL_BACK) glDrawBuffer(draw_buffer_);
-        if (framebuffer_) g_bind_framebuffer(kDrawFramebuffer, framebuffer_);
+        for (size_t i = 0; i < kSkips.size(); ++i) {
+            if (skips_[i] != 0) { glPixelStorei(kSkips[i], skips_[i]); }
+        }
+        if (unpack_buffer_ != 0) { g_bind_buffer(kPixelUnpackBuffer, GLuint(unpack_buffer_)); }
+        if (draw_buffer_ != GL_BACK) { glDrawBuffer(GLenum(draw_buffer_)); }
+        if (framebuffer_ != 0) { g_bind_framebuffer(kDrawFramebuffer, GLuint(framebuffer_)); }
     }
-    auto Framebuffer() const -> int { return framebuffer_; }
+    [[nodiscard]] auto Framebuffer() const -> int { return framebuffer_; }
 
 private:
-    static constexpr GLenum kSkips[] = {GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS};
-    static constexpr GLenum kDisabled[] = {kFramebufferSrgb, GL_COLOR_LOGIC_OP, kRasterizerDiscard, GL_ALPHA_TEST};
-    static constexpr int kCaps = 4;
-    GLint framebuffer_ = 0, draw_buffer_ = 0, unpack_buffer_ = 0, skips_[2] = {};
-    GLboolean color_mask_[4] = {}, on_[kCaps] = {};
+    static constexpr size_t kCaps = 4;
+    static constexpr std::array<GLenum, 2> kSkips = {GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS};
+    static constexpr std::array<GLenum, kCaps> kDisabled = {kFramebufferSrgb, GL_COLOR_LOGIC_OP, kRasterizerDiscard,
+                                                            GL_ALPHA_TEST};
+    GLint framebuffer_ = 0, draw_buffer_ = 0, unpack_buffer_ = 0;
+    std::array<GLint, 2> skips_ = {};
+    std::array<GLboolean, 4> color_mask_ = {};
+    std::array<GLboolean, kCaps> on_ = {};
 };
 
 void NewImGui() {
@@ -501,31 +597,30 @@ void NewImGui() {
 auto Prepare(HWND window, HGLRC game) -> bool {
     static HGLRC current = nullptr;
     static std::map<HGLRC, ImGuiContext*> menus;
-    if (g_failed || !window) return false;
+    if (g_failed || window == nullptr) { return false; }
     if (game != current) {
         auto known = menus.find(game);
         if (known != menus.end()) {
             ImGui::SetCurrentContext(known->second);
         } else {
-            if (menus.empty())
+            if (menus.empty()) {
                 Notify("Blade Strangers Improvement Mod %s loaded. Press %s for its menu.", kLoaderVersion,
                        KeyName(g_settings.menu_key).c_str());
+            }
             NewImGui();
-            if (menus.size() >= 20 || !ImGui_ImplOpenGL3_Init()) {
+            if (menus.size() >= kMostContexts || !ImGui_ImplOpenGL3_Init()) {
                 Log("menu: OpenGL setup failed, the menu is off");
                 g_failed = true;
                 g_open = false;
                 return false;
             }
             menus[game] = ImGui::GetCurrentContext();
-            auto find = [](const char* name) {
-                return reinterpret_cast<BindFn>(reinterpret_cast<void*>(wglGetProcAddress(name)));
-            };
+            auto find = [](const char* name) { return FunctionCast<BindFn>(wglGetProcAddress(name)); };
             g_bind_framebuffer = find("glBindFramebuffer");
             g_bind_buffer = find("glBindBuffer");
             GLint profile = 0;
             glGetIntegerv(kProfileMask, &profile);
-            g_old_style_gl = !(profile & 1);
+            g_old_style_gl = (profile & 1) == 0;
             RECT client_area = {};
             GetClientRect(window, &client_area);
             Log("menu: ready, OpenGL %s, %s profile, window %ldx%ld",
@@ -539,92 +634,113 @@ auto Prepare(HWND window, HGLRC game) -> bool {
 }
 
 // From the frame about to be shown, whatever the game reads from or into.
-void ReadPixel(int pixel_x, int pixel_y, uint8_t (&rgba)[4]) {
-    constexpr GLenum kRead = 0x8CA8, kReadBinding = 0x8CAA, kPack = 0x88EB, kPackBinding = 0x88ED;
-    GLint read = 0, pack = 0;
-    if (g_bind_framebuffer) glGetIntegerv(kReadBinding, &read);
-    if (g_bind_buffer) glGetIntegerv(kPackBinding, &pack);
-    if (read) g_bind_framebuffer(kRead, 0);
-    if (pack) g_bind_buffer(kPack, 0);
-    glReadPixels(pixel_x, pixel_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-    if (pack) g_bind_buffer(kPack, pack);
-    if (read) g_bind_framebuffer(kRead, read);
+void ReadPixel(int pixel_x, int pixel_y, std::array<uint8_t, 4>& rgba) {
+    constexpr GLenum kRead = 0x8CA8;
+    constexpr GLenum kReadBinding = 0x8CAA;
+    constexpr GLenum kPack = 0x88EB;
+    constexpr GLenum kPackBinding = 0x88ED;
+    GLint read = 0;
+    GLint pack = 0;
+    if (g_bind_framebuffer != nullptr) { glGetIntegerv(kReadBinding, &read); }
+    if (g_bind_buffer != nullptr) { glGetIntegerv(kPackBinding, &pack); }
+    if (read != 0) { g_bind_framebuffer(kRead, 0); }
+    if (pack != 0) { g_bind_buffer(kPack, 0); }
+    glReadPixels(pixel_x, pixel_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    if (pack != 0) { g_bind_buffer(kPack, GLuint(pack)); }
+    if (read != 0) { g_bind_framebuffer(kRead, GLuint(read)); }
 }
 
 // Once each time the menu opens: did drawing it change the picture?
-void LogFirstDraw(const uint8_t (&before)[4], const GameGlState& state, const ImVec2& position, float height) {
-    uint8_t after[4] = {};
+void LogFirstDraw(const std::array<uint8_t, 4>& before, const GameGlState& state, const ImVec2& position,
+                  float height) {
+    std::array<uint8_t, 4> after = {};
     ReadPixel(int(position.x), int(height - 1 - position.y), after);
-    GLint view[4] = {};
-    glGetIntegerv(GL_VIEWPORT, view);
+    std::array<GLint, 4> view = {};
+    glGetIntegerv(GL_VIEWPORT, view.data());
     Log("menu: opened, pixel %02x%02x%02x -> %02x%02x%02x, game viewport %dx%d, game framebuffer %d, GL error %#x",
         before[0], before[1], before[2], after[0], after[1], after[2], view[2], view[3], state.Framebuffer(),
         glGetError());
 }
 
 void SetScale(float height) {
+    constexpr float kDesignHeight = 1080;
+    constexpr float kSmallestFactor = 0.6F;
+    // At that height:
+    constexpr float kFontSize = 20;
+    constexpr ImVec2 kWindowPadding = {14, 12};
+    constexpr ImVec2 kFramePadding = {9, 5};
+    constexpr ImVec2 kItemSpacing = {9, 8};
+    constexpr ImVec2 kCellPadding = {9, 5};
+    constexpr float kWindowAlpha = 0.94F;
     static float applied = 0;
     static ImGuiContext* styled = nullptr;
-    float scale = std::max(height / 1080.0f, 0.6f) * float(g_settings.menu_scale) / 100.0f;
+    float scale = std::max(height / kDesignHeight, kSmallestFactor) * float(g_settings.menu_scale) / 100.0F;
     bool fresh = styled != ImGui::GetCurrentContext();
-    if (!fresh && (scale == applied || ImGui::IsMouseDown(0))) return;  // not under the player's hand
+    if (!fresh && (scale == applied || ImGui::IsMouseDown(0))) {
+        return;  // not under the player's hand
+    }
     applied = scale;
     styled = ImGui::GetCurrentContext();
     ImGuiStyle style;
     ImGui::StyleColorsDark(&style);
     style.WindowRounding = style.FrameRounding = style.GrabRounding = 4;
-    style.FontSizeBase = 20;
-    style.WindowPadding = {14, 12};
-    style.FramePadding = {9, 5};
-    style.ItemSpacing = {9, 8};
-    style.CellPadding = {9, 5};
-    style.Colors[ImGuiCol_WindowBg].w = 0.94f;
+    style.FontSizeBase = kFontSize;
+    style.WindowPadding = kWindowPadding;
+    style.FramePadding = kFramePadding;
+    style.ItemSpacing = kItemSpacing;
+    style.CellPadding = kCellPadding;
+    style.Colors[ImGuiCol_WindowBg].w = kWindowAlpha;
     style.ScaleAllSizes(scale);
     style.FontScaleMain = scale;
-    style.MouseCursorScale = std::max(scale, 1.0f);  // ScaleAllSizes rounds it down to 0
-    style._MainScale = std::max(scale, 1.0f);        // same for the cross that closes the window
+    style.MouseCursorScale = std::max(scale, 1.0F);  // ScaleAllSizes rounds it down to 0
+    style._MainScale = std::max(scale, 1.0F);        // same for the cross that closes the window
     ImGui::GetStyle() = style;
 }
 
 }  // namespace
 
 void Notify(const char* format, ...) {
-    char text[256];
+    std::array<char, kNoteSize> text;
     va_list args;
     va_start(args, format);
-    vsnprintf(text, sizeof(text), format, args);
+    vsnprintf(text.data(), text.size(), format, args);
     va_end(args);
-    if (g_notes.size() >= 6) g_notes.pop_front();
-    g_notes.push_back({text, GetTickCount()});
+    if (g_notes.size() >= kMostNotes) { g_notes.pop_front(); }
+    g_notes.push_back({text.data(), GetTickCount()});
 }
 
-void MenuFilterKeyboard(BYTE keys[256]) {
+void MenuFilterKeyboard(std::span<BYTE, kKeyCount> keys) {
     // A key pressed in the menu stays hidden until it is let go. Otherwise closing the menu
     // with Escape would also press Escape in the game.
-    static bool hidden[256] = {};
+    static std::array<bool, kKeyCount> hidden = {};
     const bool open = g_open;
-    for (int vk = 0; vk < 256; ++vk) {
-        bool down = keys[vk] & 0x80;
-        hidden[vk] = down && (open || hidden[vk] || vk == g_settings.menu_key);
-        if (open || hidden[vk]) keys[vk] = 0;
+    const auto menu_key = size_t(g_settings.menu_key);
+    for (size_t vk = 0; vk < keys.size(); ++vk) {
+        bool down = (keys[vk] & kKeyDown) != 0;
+        hidden[vk] = down && (open || hidden[vk] || vk == menu_key);
+        if (open || hidden[vk]) { keys[vk] = 0; }
     }
 }
 
 void MenuDraw(HDC device_context) {
+    constexpr float kShortestFrame = 0.0001F;
+    constexpr float kLongestFrame = 0.25F;
+    constexpr float kUsualFrame = 1 / 60.0F;  // seconds
     HGLRC game = wglGetCurrentContext();
-    if (!game || !Prepare(WindowFromDC(device_context), game)) return;
+    if (game == nullptr || !Prepare(WindowFromDC(device_context), game)) { return; }
     LobbyUpdate();
     NoticeModUsers();
     HandleMessages();
-    if (!g_open) g_picking_key = false;
+    if (!g_open) { g_picking_key = false; }
 
     static double last = 0;
-    LARGE_INTEGER counter, frequency;
+    LARGE_INTEGER counter;
+    LARGE_INTEGER frequency;
     QueryPerformanceCounter(&counter);
     QueryPerformanceFrequency(&frequency);
     double now = double(counter.QuadPart) / double(frequency.QuadPart);
     ImGuiIO& imgui_io = ImGui::GetIO();
-    imgui_io.DeltaTime = last ? std::clamp(float(now - last), 0.0001f, 0.25f) : 1 / 60.0f;
+    imgui_io.DeltaTime = last != 0.0 ? std::clamp(float(now - last), kShortestFrame, kLongestFrame) : kUsualFrame;
     last = now;
     const bool wins = MatchWinsUpdate();
     const auto round = CurrentConnection();
@@ -633,7 +749,7 @@ void MenuDraw(HDC device_context) {
         return;  // nothing to show: leave the game's frame alone
     }
     RECT client_area;
-    if (!GetClientRect(g_window, &client_area) || client_area.right <= 0 || client_area.bottom <= 0) return;
+    if (GetClientRect(g_window, &client_area) == 0 || client_area.right <= 0 || client_area.bottom <= 0) { return; }
     imgui_io.DisplaySize = {float(client_area.right), float(client_area.bottom)};
     imgui_io.MouseDrawCursor = g_open;
     SetScale(float(client_area.bottom));
@@ -644,20 +760,22 @@ void MenuDraw(HDC device_context) {
     GameGlState state;
     ImGui_ImplOpenGL3_NewFrame();
     ImGui::NewFrame();
-    if (g_open) DrawMenu();
-    if (wins) MatchWinsDraw();
-    if (round) DrawConnection(ImGui::GetBackgroundDrawList(), imgui_io.DisplaySize, round->ping_ms, round->rollback_ticks);
+    if (g_open) { DrawMenu(); }
+    if (wins) { MatchWinsDraw(); }
+    if (round) {
+        DrawConnection(ImGui::GetBackgroundDrawList(), imgui_io.DisplaySize, round->ping_ms, round->rollback_ticks);
+    }
     RematchDraw();
     DrawNotes();
     ImGui::Render();
     // A spot in the menu's title bar, right of the text's start.
-    const ImVec2 spot = {3 * ImGui::GetFontSize(), 2.2f * ImGui::GetFontSize()};
-    uint8_t before[4] = {};
-    if (opened) ReadPixel(int(spot.x), int(imgui_io.DisplaySize.y - 1 - spot.y), before);
+    const ImVec2 spot = {3 * ImGui::GetFontSize(), 2.2F * ImGui::GetFontSize()};
+    std::array<uint8_t, 4> before = {};
+    if (opened) { ReadPixel(int(spot.x), int(imgui_io.DisplaySize.y - 1 - spot.y), before); }
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    if (opened) LogFirstDraw(before, state, spot, imgui_io.DisplaySize.y);
+    if (opened) { LogFirstDraw(before, state, spot, imgui_io.DisplaySize.y); }
     // The game checks for OpenGL errors of its own.
-    for (int i = 0; i < 10 && glGetError(); ++i) {}
+    for (int i = 0; i < kMostErrors && glGetError() != 0; ++i) {}
 }
 
 }  // namespace bsr

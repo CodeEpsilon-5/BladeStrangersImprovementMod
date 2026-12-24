@@ -6,11 +6,13 @@ namespace bsr {
 // What the player can change in the menu while the game runs. Read these from any thread, at
 // any time. The menu changes them and calls SettingsSave, which writes bsrollback.ini.
 // Extensions have their own settings: see extensions.h.
+constexpr int kF1 = 0x70;  // VK_F1
+constexpr int kSmallestScale = 75, kUsualScale = 100, kLargestScale = 200;
 struct Settings {
     // [menu]
-    std::atomic<int> menu_key{0x70};  // virtual key code, F1
+    std::atomic<int> menu_key{kF1};  // virtual key code
     std::atomic<bool> notifications{true};
-    std::atomic<int> menu_scale{100};  // percent, 75..200
+    std::atomic<int> menu_scale{kUsualScale};  // percent
 };
 extern Settings g_settings;
 

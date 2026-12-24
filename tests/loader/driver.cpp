@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 
 #include "../../src/shared/addresses.h"
@@ -51,6 +52,16 @@ std::string ReadAll(const char* name) {
     return text;
 }
 bool Logged(const char* what) { return ReadAll("bsrollback.log").find(what) != std::string::npos; }
+
+bool InOrder(std::initializer_list<const char*> lines) {
+    const std::string log = ReadAll("bsrollback.log");
+    size_t at = 0;
+    for (const char* line : lines) {
+        at = log.find(line, at);
+        if (at == std::string::npos) return printf("  \"%s\" is missing or too early\n", line), false;
+    }
+    return true;
+}
 
 HDC g_dc;
 int g_width = 1280, g_height = 720;
@@ -110,14 +121,120 @@ void Click(HWND window, int x, int y) {
     Frames(5);
 }
 
+uint32_t __fastcall PlayerDevice(uint32_t player) { return player; }
+uint32_t Device(uint32_t function = addr::kPlayerDevice) { return reinterpret_cast<decltype(&PlayerDevice)>(Game(function))(5); }
+UINT Saved(const char* id) { return GetPrivateProfileIntA("extensions", id, 99, ".\\bsrollback.ini"); }
+
+// Reads the message box about the rollback and closes it, as the player would. The start waits for that.
+std::string g_warning;
+DWORD WINAPI CloseWarning(void*) {
+    for (int i = 0; i < 1000; ++i, Sleep(10)) {
+        HWND box = FindWindowA("#32770", "Blade Strangers Improvement Mod");
+        if (!box) continue;
+        Sleep(200);  // until its text is there
+        for (HWND part = nullptr; (part = FindWindowExA(box, part, "Static", nullptr));) {
+            char text[2000] = "";
+            GetWindowTextA(part, text, sizeof(text));
+            g_warning += text;
+        }
+        PostMessageW(box, WM_COMMAND, IDOK, 0);
+        return 0;
+    }
+    return 0;
+}
+
+void Tick() {
+    alignas(16) static uint8_t app[0x10000];
+    reinterpret_cast<void(__fastcall*)(void*, void*)>(Game(addr::kAppTick))(app, nullptr);
+}
+
+// Has trainer.dll save or load at the next tick. The numbers are in test_extension.cpp and BsimSaveResult.
+enum { kSave = 1, kLoad = 2, kSaveAfterTick = 3 };
+int Ask(int request) {
+    HMODULE dll = GetModuleHandleW(L"trainer.dll");
+    reinterpret_cast<void (*)(int)>(reinterpret_cast<void*>(GetProcAddress(dll, "TestAsk")))(request);
+    Tick();
+    return reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "TestResult")))();
+}
+
+// Saves and loads a match of the stand-in, which is only a number in the game's global variables.
+void Saving() {
+    enum { kDone, kNoRollback, kOnline, kNoMatch, kNoSave, kNotNow };
+    for (const uint32_t lock : {addr::kRefCountLock, addr::kSoundDataLock})
+        InitializeCriticalSection(&At<CRITICAL_SECTION>(Game(lock)));
+    static uint8_t battle[0x8000];
+    auto& game_battle = At<uint32_t>(Game(addr::kBattleModePtr));
+    auto& number = At<uint32_t>(Game(addr::kRngB));
+    CHECK(Ask(kSave) == kNoMatch && Ask(kLoad) == kNoSave);
+    game_battle = uint32_t(reinterpret_cast<uintptr_t>(battle));
+    CHECK(Ask(kSave) == kNoMatch);  // still loading
+    At<uint32_t>(uintptr_t(battle) + addr::kBattleState) = 0x11;
+    CHECK(Ask(kLoad) == kNoSave);
+    CHECK(Ask(kSaveAfterTick) == kNotNow);
+    number = 1234;
+    CHECK(Ask(kSave) == kDone);
+    for (int i = 0; i < 2; ++i) {  // more than once
+        number = 99;
+        Tick();
+        CHECK(number == 99);
+        CHECK(Ask(kLoad) == kDone && number == 1234);
+    }
+    At<uint32_t>(uintptr_t(battle) + addr::kBattleRound) = 1;  // the next round
+    Tick();
+    CHECK(Ask(kLoad) == kNoSave);
+    CHECK(Ask(kSave) == kDone && Ask(kLoad) == kDone);
+}
+
+// Clicks the switches of Alpha.dll, which can be switched at any time, and beta.dll, which needs a restart.
+void Switching(HWND window, const char*(__cdecl* entry)(const char*), const std::string& plain) {
+    constexpr int kX = 54, kAlpha = 200, kBeta = 252;
+    CHECK(Device() == 1005 && Saved("alpha") == 1);  // its hook works
+    Click(window, kX, kAlpha);
+    CHECK(Saved("alpha") == 0 && Device() == 1005);  // only between two ticks
+    Tick();
+    CHECK(Device() == 5 && Logged("alpha is switched off"));
+    Click(window, kX, kBeta);
+    Tick();
+    Frames(80);
+    CHECK(entry("bsim") == plain + " beta=2.0/4");  // still runs until a restart
+    CHECK(Saved("beta") == 0);
+    Picture("many-switched.ppm");
+
+    // Not in an online match.
+    static uint8_t net[0x6000];
+    net[addr::kNetSession] = 1;
+    auto& game_net = At<uint32_t>(Game(addr::kNetPtr));
+    const uint32_t old_net = game_net;
+    game_net = uint32_t(reinterpret_cast<uintptr_t>(net));
+    Click(window, kX, kAlpha);
+    Tick();
+    CHECK(Saved("alpha") == 1 && Device() == 5);
+    Picture("many-waiting.ppm");
+    game_net = old_net;
+    Tick();
+    CHECK(Device() == 1005);
+    Frames(80);
+    CHECK(entry("bsim") == plain + " alpha=2.0/4 beta=2.0/4");
+
+    // Offline again: trainer.dll comes back, but the save is from before the lobby.
+    reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"steam_api.dll"), "TestLeaveLobby")))();
+    Frames(80);
+    CHECK(Ask(kLoad) == 4 && Device(addr::kUpdateDevice) == 1005);
+    CHECK(Ask(kSave) == 0 && Ask(kLoad) == 0);
+    CHECK(Device(addr::kJoystickRefresh) == 5);
+    Picture("many-offline.ppm");
+}
+
 }  // namespace
 
 extern "C" __declspec(dllexport) int __cdecl Run() {
     const std::string name = getenv("CASE") ? getenv("CASE") : "normal";
-    const bool rollback = name == "normal";
+    const bool rollback = name == "normal" || name == "many" || name == "crashed", many = name == "many";
     setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(!GetModuleHandleW(L"bsim_rollback.dll"));  // nothing happens before the first big heap
     Jump(addr::kAppTick, reinterpret_cast<void*>(&GameTick));
+    for (const uint32_t function : {addr::kPlayerDevice, addr::kUpdateDevice, addr::kJoystickRefresh})
+        Jump(function, reinterpret_cast<void*>(&PlayerDevice));
     auto* swap = &At<decltype(&SwapBuffers)>(Game(addr::kIatSwapBuffers));
     DWORD old;
     VirtualProtect(swap, sizeof(*swap), PAGE_READWRITE, &old);
@@ -127,10 +244,24 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     auto alloc = [](SIZE_T size) { return At<decltype(&GlobalAlloc)>(Game(addr::kIatGlobalAlloc))(GMEM_FIXED, size); };
     void* small_block = alloc(100);
     CHECK(small_block && !GetModuleHandleW(L"bsim_rollback.dll"));
+    // Something else has the file, so that nobody can open it.
+    if (name == "blocked") {
+        CHECK(CreateFileW(L"bsim\\extensions\\bsim_rollback.dll", GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr) != INVALID_HANDLE_VALUE);
+    }
+    const bool cannot_load = name == "blocked" || name == "refused" || name == "broken";
+    HANDLE player = CreateThread(nullptr, 0, &CloseWarning, nullptr, 0, nullptr);
     void* main_heap = alloc(addr::kMainHeapSize + 0x100);
     void* device_heap = alloc(0x34000100);
     void* other_heap = alloc(0x4000000);
     CHECK(main_heap && device_heap && other_heap);
+    if (name == "missing" || cannot_load) {
+        WaitForSingleObject(player, INFINITE);
+        CHECK(g_warning.find(cannot_load ? "can't be loaded" : "is missing") != std::string::npos);
+    } else {
+        CHECK(!FindWindowA("#32770", nullptr) && g_warning.empty());
+    }
+    if (name == "blocked") CHECK(Logged("could not be opened (error 32)") && Logged("left out. Windows can't open"));
+    if (name == "refused") CHECK(Logged("bsim_rollback.dll could not be loaded (error 126)"));
     CHECK(Logged("hooks installed before the game started"));
     // The heaps must come from memory that the system watches for writes.
     PVOID pages[4];
@@ -141,13 +272,25 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     count = 4;
     CHECK((GetWriteWatch(0, device_heap, 0x10000, pages, &count, &page_size) == 0) == rollback);
 
-    if (name == "normal") CHECK(Logged("extensions: rollback") && Logged("network version 8, works") && !Logged("NOT AVAILABLE"));
-    else CHECK(Logged("ROLLBACK IS NOT AVAILABLE") == (name != "guide"));
-    if (name == "guide") CHECK(Logged("extensions: rollback 1.0.0, network version 0, works"));
-    if (name == "missing") CHECK(Logged("is missing"));
-    if (name == "newer") CHECK(Logged("was made for interface 1000"));
-    if (name == "older") CHECK(Logged("was made for interface 0"));
-    if (name == "broken") CHECK(Logged("could not be loaded"));
+    if (rollback) CHECK(Logged("extensions: rollback") && Logged("network version 8, works") && !Logged("NOT AVAILABLE"));
+    else CHECK(Logged("ROLLBACK IS NOT AVAILABLE"));
+    if (name == "missing") CHECK(Logged("bsim\\bsim_rollback.dll is left out"));  // at its old place
+    if (many) {
+        // Also the order: by name, without regard to case.
+        CHECK(InOrder({"starting bsim_rollback.dll", "starting Alpha.dll", "alpha: loaded", "alpha: on", "alpha 2.0, network version 4, works",
+                       "starting beta.dll", "beta: loaded", "beta 2.0", "starting example.dll", "example: on", "example 1.0.0"}));
+        CHECK(Logged("copy.dll is left out. This is the same extension as Alpha.dll"));
+        CHECK(Logged("changes.dll is left out. This changes how fights play out"));
+        CHECK(Logged("false_rollback.dll is left out. Only bsim_rollback.dll"));
+        CHECK(Logged("long.dll is left out. This DLL isn't 32-bit"));
+        CHECK(Logged("other.dll is left out. This DLL isn't an extension"));
+        CHECK(!Logged("changes: ") && !Logged("rollback: loaded"));  // no code of theirs ran
+    }
+    if (name == "crash") exit(3);  // it should have crashed
+    if (name == "crashed") CHECK(Logged("crash is off, because the game closed") && !Logged("crash: loaded"));
+    if (name == "newer") CHECK(Logged("needs a newer version"));
+    if (name == "older") CHECK(Logged("made for an older version"));
+    if (name == "broken") CHECK(Logged("bsim_rollback.dll is left out. This isn't a DLL"));
     if (name == "off") CHECK(Logged("switched off"));
 
     // Ticks, through the hook and through the rollback.
@@ -155,7 +298,8 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     for (int i = 0; i < 100; ++i) reinterpret_cast<void(__fastcall*)(void*, void*)>(Game(addr::kAppTick))(app, nullptr);
     CHECK(g_ticks == 100 && g_tick_app == app);
     CHECK(Logged("heap tracking on") == rollback);
-    CHECK(Logged("example: 60 ticks") == (name == "guide") && !Logged("example: 61 ticks"));
+    CHECK(Logged("example: 60 ticks") == many && !Logged("example: 61 ticks"));
+    if (many) CHECK(InOrder({"beta: before the first tick", "alpha: before the first tick", "alpha: after the first tick", "beta: after the first tick"}));
 
     HWND window = Window();
     if (!window) {
@@ -168,11 +312,21 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     auto enter = reinterpret_cast<void(__cdecl*)()>(reinterpret_cast<void*>(GetProcAddress(steam, "TestEnterLobby")));
     auto entry = reinterpret_cast<const char*(__cdecl*)(const char*)>(reinterpret_cast<void*>(GetProcAddress(steam, "TestOurEntry")));
     Frames(60);
+    if (many) {
+        Saving();
+        CHECK(Device(addr::kUpdateDevice) == 1005 && Device(addr::kJoystickRefresh) == 1005);
+    }
     enter();
+    if (many) {
+        CHECK(Ask(kSave) == 0);  // trainer.dll is off before this tick, so its last answer stands
+        CHECK(Device(addr::kUpdateDevice) == 5 && InOrder({"trainer: off", "trainer is switched off"}));
+        CHECK(Device(addr::kJoystickRefresh) == 5 && Logged("stuck left 1 hooks behind"));
+    }
     Frames(80);
     printf("  bsim = \"%s\", bsrollback = \"%s\"\n", entry("bsim"), entry("bsrollback"));
-    if (name != "guide") CHECK(std::string(entry("bsrollback")) == (rollback ? "8:0.5.0" : "8:0.5.0:off"));
-    if (name != "guide") CHECK(std::string(entry("bsim")) == (rollback ? "loader=0.5.0 rematch=8 rollback=0.5.0/8" : "loader=0.5.0 rematch=8"));
+    CHECK(std::string(entry("bsrollback")) == (rollback ? "8:0.6.0" : "8:0.6.0:off"));
+    const std::string plain = rollback ? "loader=0.6.0 rematch=8 rollback=0.5.1/8" : "loader=0.6.0 rematch=8";
+    CHECK(entry("bsim") == plain + (many ? " alpha=2.0/4 beta=2.0/4" : ""));
     Picture(name + "-notes.ppm");
     PostMessageW(window, WM_KEYDOWN, VK_F1, 0);
     PostMessageW(window, WM_KEYUP, VK_F1, 0);
@@ -186,6 +340,9 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     }
     Click(window, 130, 66);
     Picture(name + "-lobby.ppm");
+    Click(window, 200, 66);
+    Picture(name + "-extensions.ppm");
+    if (many) Switching(window, entry, plain);
     CHECK(Logged("menu: opened"));
     CHECK(!Logged("CRASH"));
     puts(g_failed ? "  FAILED" : "  PASS");

@@ -1,27 +1,27 @@
 # Writing an extension
 
-An extension is a 32-bit DLL that `winmm.dll` loads into the game. The rollback, `bsim/bsim_rollback.dll`, is the first
-one. This guide says how an extension is built up and what it can use.
+An extension is a 32-bit DLL that `winmm.dll` loads into the game. The rollback, `bsim_rollback.dll`, is the first one.
+This guide says how an extension is built up and what it can use.
 [bsim_extension.h](../src/shared/bsim_extension.h) is the interface itself. If the two differ, the header is right, and
 please report it.
 
-**Interface version: 1**
+**Interface version: 2** (needs `winmm.dll` 0.6.0)
+
+To install an extension, players put its DLL into `bsim\extensions\`, next to `game.exe`. The Extensions tab of the menu
+(F1) lists every DLL there, says why one isn't loaded, and has a switch for each.
 
 ## What works now, and what doesn't yet
 
-`winmm.dll` 0.5.0 loads **only the rollback**. The interface is ready for other extensions, but the parts of the loader
-that they need are still missing:
-
 | Part | Now | Planned |
 |---|---|---|
-| Loading | Only `bsim\bsim_rollback.dll`, with the id `rollback` | Every DLL in `bsim\extensions\` |
-| Gameplay flag | Must be `kUnchanged`, because the rollback's is | See [the gameplay flag](#the-gameplay-flag) |
-| Menu | The rollback's settings, on the Netplay tab. `tab` isn't read yet | A tab for each extension |
-| Drawing a tab yourself | Not possible, only a list of settings | Undecided |
-| `around_tick` | One extension, the rollback | Undecided for more than one |
-| Other players | Only the rollback is announced in the lobby | Every extension with a network version |
+| Loading | Every valid DLL in `bsim\extensions\`, at most 16 | |
+| Switching on and off | While the game runs, if the extension can undo its changes | |
+| Extensions that only run offline, like training tools | Switched off before anything online | |
+| Saving and loading the match | One save, offline, for the round it was made in | More than one save: undecided |
+| Extensions that change how online fights play out | Refused, always | Allowed if both players have the same ones switched on. See [the gameplay flag](#the-gameplay-flag) |
+| Menu | A tab with a list of settings | Drawing a tab yourself: undecided |
 
-So you can write and compile an extension today, but players can't use it yet. Planned parts can still change.
+Planned parts can still change.
 
 ## Where things go
 
@@ -29,34 +29,50 @@ So you can write and compile an extension today, but players can't use it yet. P
 |---|---|
 | Source of an extension in this repository | `src/extensions/<name>/` |
 | Code that `winmm.dll` and extensions both use | `src/shared/` |
-| The loader's side: loading, settings, menu | `src/loader/extensions.*`, `src/loader/menu.*` |
+| The loader's side: checking the file, loading, settings, menu | `src/loader/extension_file.h`, `extensions.*`, `menu.*` |
 | The rollback's side, as a real example | `src/extensions/rollback/rollback_main.cpp`, `rollback_link.*` |
 
 An extension never includes anything from `src/loader/` or from another extension. Each DLL gets its own copy of the
 code in `src/shared/`, so that code can't hold state that they would have to share.
 
-## The two functions
+## What an extension exports
 
-Every extension exports two functions, as `extern "C"` and `__cdecl`:
+Every extension exports two things, as `extern "C"`:
 
-- **`BsimInterface`** returns `kBsimInterface`. `winmm.dll` calls it first, and doesn't touch the DLL again if the number
-  isn't its own.
-- **`BsimLoad`** gets a `BsimCore` with what `winmm.dll` offers. It starts the extension and returns a `BsimExtension`
-  with what the extension offers. That struct, and everything it points to, has to stay valid until the game closes.
+- **`BsimExtensionDeclaration`** is a constant that says what the extension is.
+- **`BsimLoad`** is a `__cdecl` function. It gets a `BsimCore` with what `winmm.dll` offers, and returns a
+  `BsimExtension` with what the extension offers. That struct, and everything it points to, has to stay valid until the
+  game closes.
 
-`BsimLoad` normally runs on the game's thread before the game has made its heaps. The game's code is ready to be hooked,
-but none of its objects exist yet. Don't do anything in `DllMain`. An extension is never unloaded.
+`winmm.dll` reads the declaration **from the file, before it loads the DLL**. So it can leave out a DLL that is broken,
+64-bit, not an extension, or made for another interface, without running any of its code. The declaration therefore
+has to be a real constant (`constexpr` makes sure of that) and has no pointers.
 
-If something goes wrong, there are two ways to say so:
+## How it is loaded
 
-- Return null if the extension can't run at all.
-- Set `working` to 0 if it couldn't start. `winmm.dll` then calls none of its functions. Hooks that you already placed
-  stay, so they must do no harm.
+The rollback comes first, then the others in the order of their file names, without regard to upper and lower case. Each
+one that is switched on goes through these steps, all on the game's thread:
+
+1. The DLL is loaded. Don't do anything in `DllMain`.
+2. `BsimLoad` runs.
+3. `set` runs once for each setting, with the value from the ini.
+4. With `kAnytime`, `set_active(1)` runs.
+
+The code of an extension that is switched off doesn't run at all. A loaded extension stays in memory until the game
+closes, also when it is switched off later.
+
+If something goes wrong:
+
+- **It can't run:** return null from `BsimLoad`, or set `working` to 0. None of its functions are called then. Hooks
+  that it already placed stay, so they must do no harm.
+- **It crashes the game in one of these steps:** the next start leaves it out, and the menu says so. The player can switch
+  it on again. This doesn't cover crashes later on. The mod can't stop those, so a player then has to delete the DLL.
+- **Two extensions have the same id:** only the first one is loaded.
 
 ## A complete example
 
-It adds a checkbox, counts the game's ticks and logs the count. `tests/extension_guide_test.sh` compiles exactly this
-code, and `tests/loader_test.sh` also runs it.
+It adds a checkbox, counts the game's ticks and logs the count. It can be switched on and off at any
+time. `tests/extension_guide_test.sh` compiles exactly this code, and `tests/loader_test.sh` also runs it.
 
 ```cpp
 #include <array>
@@ -84,6 +100,13 @@ void __cdecl AroundTick(uintptr_t /*app*/, void(__cdecl* run_tick)()) {
     }
 }
 
+int32_t __cdecl SetActive(int32_t active) {
+    // This example changes nothing in the game. Otherwise, place your hooks here if `active` is 1, and undo
+    // everything if it is 0.
+    g_core->log(active != 0 ? "example: on" : "example: off");
+    return 1;
+}
+
 constexpr auto kSettings = std::to_array<BsimSetting>({
     {.key = "log_ticks",
      .label = "Log the ticks",
@@ -100,18 +123,22 @@ BsimExtension g_extension = {};
 
 }  // namespace
 
-extern "C" __declspec(dllexport) auto __cdecl BsimInterface() -> uint32_t { return kBsimInterface; }
+extern "C" __declspec(dllexport) constexpr BsimDeclaration BsimExtensionDeclaration = {
+    .size = sizeof(BsimDeclaration),
+    .interface_version = kBsimInterface,
+    .network_version = 0,  // other players don't need to know about it
+    .gameplay = BsimGameplay::kUnchanged,
+    .switching = BsimSwitching::kAnytime,
+    .id = BsimText<kBsimIdSize>("example"),
+    .version = BsimText<kBsimVersionSize>("1.0.0"),
+};
 
 extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> const BsimExtension* {
     g_core = core;
     g_extension.size = sizeof(g_extension);
-    g_extension.id = "example";
-    g_extension.version = "1.0.0";
-    g_extension.network_version = 0;  // other players don't need to know about it
-    g_extension.gameplay = BsimGameplay::kUnchanged;
     g_extension.working = 1;
+    g_extension.set_active = &SetActive;
     g_extension.tab = "Example";
-    g_extension.section = "example";
     g_extension.settings = kSettings.data();
     g_extension.setting_count = kSettings.size();
     g_extension.around_tick = &AroundTick;
@@ -121,22 +148,52 @@ extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> 
 
 ## What an extension says about itself
 
-These are the fields of `BsimExtension`. Leave functions that you don't need null.
+`BsimDeclaration`, all of it required:
+
+| Field | Meaning |
+|---|---|
+| `size`, `interface_version` | `sizeof(BsimDeclaration)` and `kBsimInterface` |
+| `network_version` | Raise it when the extension can't work together with older ones of other players. 0 is for extensions that other players don't need to know about: then the lobby doesn't show it to them |
+| `gameplay` | [The gameplay flag](#the-gameplay-flag) |
+| `switching` | [When it can be switched on and off](#switching-on-and-off) |
+| `id` | 1 to 15 lowercase letters. It never changes, because the ini and other players' mods use it. `rollback`, `loader` and `rematch` are taken |
+| `version` | For people to read: 1 to 16 letters, digits, dots, plus and minus signs |
+
+`BsimExtension`. Leave functions that you don't need null:
 
 | Field | Meaning |
 |---|---|
 | `size` | `sizeof(BsimExtension)` |
-| `id` | A short name of letters only. It never changes, because other players' mods look for it |
-| `version` | For people to read: at most 16 characters, without spaces |
-| `network_version` | Raise it when the extension can't work together with older ones of other players. 0 is for extensions that other players don't need to know about |
-| `gameplay` | [The gameplay flag](#the-gameplay-flag). Required |
 | `working` | 1, or 0 if it couldn't start |
-| `tab` | The name of its tab in the menu (not read yet) |
-| `section` | The section of `bsrollback.ini` with its settings |
+| `set_active` | [Switches it on and off](#switching-on-and-off). Required for `kAnytime`, null for `kRestart` |
+| `tab` | The name of its tab in the menu, which it gets if it has settings. Null uses the id |
 | `settings`, `setting_count` | [Its settings](#settings), or null and 0 |
-| `around_tick` | Runs in place of each tick of the game, and calls `run_tick` for the tick itself |
-| `connection` | Ping and rollback, for the numbers on the screen during a match. Only for netcode |
-| `describe_memory` | Logs what the extension knows about an address during a crash. Any thread |
+| `around_tick` | [Runs in place of each tick](#ticks) of the game |
+| `connection`, `save_match`, `load_match` | Only for the rollback |
+| `describe_memory` | Logs what the extension knows about an address during a crash. Any thread, also while it is switched off |
+
+## Switching on and off
+
+| Value | When |
+|---|---|
+| `kAnytime` | The extension has `set_active`, and can undo everything it changes |
+| `kRestart` | It can't. A switch in the menu then only counts from the next start of the game |
+
+With `kAnytime`:
+
+- `BsimLoad` changes nothing in the game. It may run at the start, before the game has made its heaps, or later between
+  any two ticks, when the player switches the extension on for the first time.
+- `set_active(1)` starts to change the game. `set_active(0)` undoes all of it: hooks, patched code and data, and threads
+  that you started. Take hooks out with `unhook`, not with a flag that they check.
+- Return 1 if it worked. After a 0, the extension counts as it was before, and the menu says that it failed.
+- While it is off, `around_tick` and `set` aren't called, and other players see that it is off.
+
+With `kRestart`, the extension starts to change the game in `BsimLoad`. That always runs at the start, before the game
+has made its heaps, so none of the game's objects exist yet.
+
+**During an online match, nothing is switched on or off**, except that offline-only extensions go off if they are still
+on. `winmm.dll` waits until the match is over. A rollback goes back to an earlier state of the game's memory, so it
+could bring back changes that were just undone.
 
 ## The gameplay flag
 
@@ -145,15 +202,32 @@ These are the fields of `BsimExtension`. Leave functions that you don't need nul
 | Value | When |
 |---|---|
 | `kUnchanged` | The fight plays out the same with and without it, like a color or a menu |
+| `kOffline` | It may change anything, but only runs [offline](#offline-only-extensions). Pausing the game, skipping ticks, and saving and loading the match need this |
 | `kChanged` | Anything else: moves, damage, speed, the random numbers that decide the fight, or the order of ticks |
-| `kUndeclared` | The value if you forget it. The extension is refused |
+| `kUndeclared` | The value if you forget it. The file is refused |
 
 If you aren't sure, use `kChanged`. A wrong `kUnchanged` puts the two games out of step.
 
-**Planned, not built yet.** `winmm.dll` 0.5.0 checks the flag when it loads the DLL, but doesn't compare players:
+**For now, `winmm.dll` refuses every `kChanged` extension**, also offline. This is planned, and not built yet:
 
-- An online match can only start if both fighters have the same `kChanged` extensions, with the same network versions.
+- An online match can only start if both fighters have the same `kChanged` extensions switched on, with the same network
+  versions. Ones that are installed but switched off don't count.
+- They can't be switched from Ready until the match is over, rematches included.
 - `kChanged` extensions never run in Ranked, not even if both players have them.
+
+### Offline-only extensions
+
+`winmm.dll` calls `set_active(0)` before the first tick after the player enters a lobby, and `set_active(1)` once they
+have left it. That covers rooms, casual and ranked matches, because they all start in a lobby, and everything in
+between, such as Ready and rematches. If Steam doesn't report the lobby, it happens when the match's session starts,
+which is before the first round.
+
+- An offline-only extension needs `kAnytime`, and 0 as its network version, because others never see it.
+- While it is off, its `around_tick` doesn't run. So the game can't stay paused, whatever the extension did before.
+- Reset your own state in `set_active(0)`, such as a pause or a slower speed, or it is still there when you come back.
+- If `set_active(0)` returns 0, `winmm.dll` takes the extension's hooks out by itself. The extension then stays off until
+  the next start, and the player is told to restart the game before playing online. Changes in the game's memory can't
+  be undone that way, so don't rely on it.
 
 ## Settings
 
@@ -164,12 +238,62 @@ menu and saves them.
   `lowest` to `highest`.
 - `standard` is used if the ini has no value.
 - `note` is a line of text under the setting, or null.
-- `set` is called once for every setting before the first tick, then each time the player changes one. During a drag of
-  a slider, that is on every step.
-- `key` and `section` are what players have in their ini, so don't rename them later.
+- `set` is called once for every setting before the extension starts, then each time the player changes one. During a
+  drag of a slider, that is on every step.
+- `key` is what players have in their ini, so don't rename it later.
+- The settings are in the section `[extension.<id>]` of the ini. The rollback keeps its older section, `[netplay]`.
 
 Settings are whole numbers. Keep all text to plain ASCII, because the ini and the menu don't have more. An extension can
 keep anything else in its own section of the file at `ini_path`, but then has to read and write it itself.
+
+The section `[extensions]` has the switches: 1 is on, 0 is off, and 2 stays behind if the game crashed while the
+extension was starting.
+
+## Ticks
+
+`around_tick(app, run_tick)` runs in place of each tick, 60 times a second, and calls `run_tick` for the tick itself.
+With more than one extension, `run_tick` runs the next one. The last in the order of loading is the outermost, and the
+rollback is always the innermost. So your code runs once for each tick that players see, and not again when the rollback
+replays some.
+
+A `kOffline` extension may leave `run_tick` out to pause the game, or call it more than once to skip ahead. All others
+have to call it exactly once every time.
+
+### Performance
+
+A frame has 16.7 ms for the game, the mod and drawing together, and a rollback runs up to 8 ticks in one frame. So it
+matters where your code runs:
+
+- **`around_tick`** runs once per frame, also during a rollback.
+- **A hook inside the tick** runs again for each replayed tick, so up to 8 times in one frame.
+
+Aim for under 0.1 ms per tick for the whole extension on a fast PC. Don't allocate memory, write to the log or read files
+on every tick. [performance.md](performance.md) has the targets, and what we measured so far.
+
+## Saving and loading the match
+
+`save_match` saves the whole state of the game, and `load_match` goes back to it. The rollback does the work, with the
+same code as in online matches.
+
+- Call them **from `around_tick`, before `run_tick`** or instead of it. To react to a key or a setting, remember it and
+  do it in the next `around_tick`.
+- There is **one save**, and all extensions share it. A new save replaces the old one, and it can be loaded any number
+  of times.
+- It counts only for the round it was made in. It is gone after that round, and after the player was in a lobby.
+- It doesn't have your extension's own memory. Save and restore that yourself, if it belongs to the match.
+- The first save of a match copies everything, so it takes longer than later ones.
+- It adds nothing to a rollback online, because it is refused there and the save is dropped.
+
+Both return a `BsimSaveResult`:
+
+| Result | Meaning |
+|---|---|
+| `kDone` | It worked |
+| `kNoRollback` | `bsim_rollback.dll` is missing, couldn't start, or is switched off with `state=0` in the ini. "Use rollback online" in the menu doesn't matter here |
+| `kOnline` | The player is in a lobby or an online match. It never works there |
+| `kNoMatch` | There is no fight on the screen, for example in a menu or while loading |
+| `kNoSave` | There is nothing to load |
+| `kNotNow` | Called at the wrong moment, or a test of the rollback is running (only in test builds) |
 
 ## What `winmm.dll` offers
 
@@ -182,13 +306,15 @@ These are the fields of `BsimCore`. It stays valid until the game closes.
 | `ini_path` | Full path of `bsrollback.ini` |
 | `log` | Writes one line to `bsrollback.log`. Any thread. Start it with the extension's name |
 | `hook` | Puts your function in place of one of the game's. Returns 0 if that failed |
-| `find_peer` | Whether another player in the lobby has the extension with this id. The game's thread only |
+| `unhook` | Puts the game's function back. `hook` with the same detour then hooks it again |
+| `find_peer` | Whether another player in the lobby has the extension with this id switched on. The game's thread only |
 | `lobby_size` | How many players are in the lobby. The game's thread only |
+| `save_match`, `load_match` | [Save and load the match](#saving-and-loading-the-match) |
 
 `hook` takes an offset from the start of `game.exe`. The known ones are in
 [addresses.h](../src/shared/addresses.h). In this repository, use `HookGame` from [hook.h](../src/shared/hook.h), which
-keeps the types. A function of the game can only be hooked once: the second try fails, also if the first one came from
-another DLL. Search the source for `HookGame` to see which are taken.
+keeps the types. A function of the game can only be hooked by one detour, also between different DLLs: another one fails,
+even after an `unhook`. Search the source for `HookGame` to see which are taken.
 
 ## Rules
 
@@ -224,11 +350,11 @@ For an extension in this repository:
 ## Versions of the interface
 
 `winmm.dll` only loads extensions with exactly its own `kBsimInterface`. Otherwise, it leaves them out and says why in
-the log.
+the log and the menu. Interface 1 was only in version 0.5.0, for the rollback.
 
-- **`BsimCore` and `BsimExtension` can grow at the end** without a new number, because they start with their size. An
-  older extension keeps working, and fields that it doesn't know count as zero. An extension that uses a newer field of
-  `BsimCore` first has to check that `core->size` reaches past it.
+- **`BsimDeclaration`, `BsimCore` and `BsimExtension` can grow at the end** without a new number, because
+  they start with their size. An older extension keeps working, and fields that it doesn't know count as zero. An
+  extension that uses a newer field of `BsimCore` first has to check that `core->size` reaches past it.
 - **Everything else needs a new number:** removing, moving or changing a field, giving one another meaning, or any
   change to `BsimSetting`, `BsimPeer` or `BsimConnection`, which have no size.
 

@@ -2,36 +2,42 @@
 
 #include <windows.h>
 
+#include <array>
 #include <cstdio>
 
+#include "addresses.h"
 #include "log.h"
 #include "pointer.h"
 
 namespace bsr {
 
-void WalkStack(uint32_t ebp, uint32_t (&out)[kCallers]) {
+constexpr int kMostFrames = 32;
+constexpr uint32_t kFrameSize = 8;  // the caller's ebp and the return address
+constexpr size_t kAddressSize = 16;   // as text
+
+void WalkStack(uint32_t ebp, std::array<uint32_t, kCallers>& out) {
     auto* tib = reinterpret_cast<NT_TIB*>(NtCurrentTeb());
-    uint32_t top = uint32_t(uintptr_t(tib->StackBase));
-    uint32_t low = uint32_t(uintptr_t(&tib));  // anything older than this function is above it
-    int count = 0;
-    for (int steps = 0; steps < 32 && count < kCallers; ++steps) {
-        if ((ebp & 3) || ebp < low || ebp > top - 8) break;
-        auto* frame = AsPointer<const uint32_t*>(ebp);
+    auto top = uint32_t(uintptr_t(tib->StackBase));
+    auto low = uint32_t(uintptr_t(&tib));  // anything older than this function is above it
+    size_t count = 0;
+    for (int steps = 0; steps < kMostFrames && count < kCallers; ++steps) {
+        if ((ebp & 3) != 0 || ebp < low || ebp > top - kFrameSize) { break; }
+        const auto* frame = AsPointer<const uint32_t*>(ebp);
         uint32_t rva = frame[1] - uint32_t(GameBase());
-        if (rva >= 0x1000 && rva < 0x44E000) out[count++] = rva;
-        if (frame[0] <= ebp) break;
+        if (rva >= addr::kCodeBegin && rva < addr::kCodeEnd) { out[count++] = rva; }
+        if (frame[0] <= ebp) { break; }
         ebp = frame[0];
     }
-    while (count < kCallers) out[count++] = 0;
+    while (count < kCallers) { out[count++] = 0; }
 }
 
-auto StackText(const uint32_t (&callers)[kCallers]) -> std::string {
+auto StackText(const std::array<uint32_t, kCallers>& callers) -> std::string {
     std::string text;
-    char buf[16];
+    std::array<char, kAddressSize> buf;
     for (uint32_t caller : callers) {
-        if (!caller) break;
-        snprintf(buf, sizeof(buf), text.empty() ? "%#x" : " < %#x", caller);
-        text += buf;
+        if (caller == 0) { break; }
+        snprintf(buf.data(), buf.size(), text.empty() ? "%#x" : " < %#x", caller);
+        text += buf.data();
     }
     return text.empty() ? "(no game code on the stack)" : text;
 }

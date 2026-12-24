@@ -6,8 +6,10 @@
 namespace bsr {
 
 inline auto FieldsOf(const CRITICAL_SECTION& section) -> LockFields {
-    return {reinterpret_cast<uintptr_t>(section.DebugInfo), int32_t(section.LockCount), int32_t(section.RecursionCount),
-            reinterpret_cast<uintptr_t>(section.OwningThread)};
+    return {.debug = reinterpret_cast<uintptr_t>(section.DebugInfo),
+            .count = int32_t(section.LockCount),
+            .recursion = int32_t(section.RecursionCount),
+            .owner = reinterpret_cast<uintptr_t>(section.OwningThread)};
 }
 
 // How the system we run on counts, found by holding a lock.

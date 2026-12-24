@@ -10,7 +10,6 @@
 #include <ios>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "log.h"
@@ -20,25 +19,8 @@ namespace {
 
 constexpr size_t kSha256Bytes = 32;
 
-auto ReadFileOf(HMODULE dll) -> std::vector<char> {
-    std::array<wchar_t, MAX_PATH> path = {};
-    if (GetModuleFileNameW(dll, path.data(), MAX_PATH) == 0) {
-        return {};
-    }
-    std::ifstream file(path.data(), std::ios::binary | std::ios::ate);
-    if (!file) {
-        return {};
-    }
-    std::vector<char> bytes(static_cast<size_t>(file.tellg()));
-    file.seekg(0);
-    if (!file.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))) {
-        return {};
-    }
-    return bytes;
-}
-
 // Empty if it failed.
-auto Sha256(std::vector<char> bytes) -> std::string {
+auto Sha256(std::vector<char>& bytes) -> std::string {
     BCRYPT_ALG_HANDLE algorithm = nullptr;
     if (BCryptOpenAlgorithmProvider(&algorithm, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) {
         return {};
@@ -67,10 +49,35 @@ auto Sha256(std::vector<char> bytes) -> std::string {
 
 }  // namespace
 
-void LogDllHash(HMODULE dll, const char* name) {
-    std::vector<char> bytes = ReadFileOf(dll);
-    const std::string hash = bytes.empty() ? std::string() : Sha256(std::move(bytes));
+auto ReadDll(const wchar_t* path) -> std::vector<char> {
+    constexpr std::streamoff kMostBytes = 67108864;
+    SetLastError(ERROR_SUCCESS);
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    if (!file) {
+        Log("a DLL could not be opened (error %lu)", GetLastError());
+        return {};
+    }
+    if (file.tellg() > kMostBytes) {
+        return {};
+    }
+    std::vector<char> bytes(static_cast<size_t>(file.tellg()));
+    file.seekg(0);
+    if (!file.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))) {
+        return {};
+    }
+    return bytes;
+}
+
+void LogHash(std::vector<char>& file, const char* name) {
+    const std::string hash = file.empty() ? std::string() : Sha256(file);
     Log("%s: SHA-256 %s", name, hash.empty() ? "unknown, the file could not be read" : hash.c_str());
+}
+
+void LogDllHash(HMODULE dll, const char* name) {
+    std::array<wchar_t, MAX_PATH> path = {};
+    GetModuleFileNameW(dll, path.data(), MAX_PATH);
+    std::vector<char> file = ReadDll(path.data());
+    LogHash(file, name);
 }
 
 }  // namespace bsr

@@ -64,7 +64,15 @@ BsimExtension g_extension = {};
 }  // namespace
 }  // namespace bsr
 
-extern "C" __declspec(dllexport) auto __cdecl BsimInterface() -> uint32_t { return kBsimInterface; }
+extern "C" __declspec(dllexport) constexpr BsimDeclaration BsimExtensionDeclaration = {
+    .size = sizeof(BsimDeclaration),
+    .interface_version = kBsimInterface,
+    .network_version = bsr::kProtocol,
+    .gameplay = BsimGameplay::kUnchanged,
+    .switching = BsimSwitching::kRestart,  // it has to see the game make its heaps
+    .id = BsimText<kBsimIdSize>("rollback"),
+    .version = BsimText<kBsimVersionSize>(bsr::kRollbackVersion),
+};
 
 extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> const BsimExtension* {
     using namespace bsr;
@@ -75,18 +83,15 @@ extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> 
     }
     BsimExtension& extension = g_extension;
     extension.size = sizeof(extension);
-    extension.id = "rollback";
-    extension.version = kRollbackVersion;
-    extension.network_version = kProtocol;
-    extension.gameplay = BsimGameplay::kUnchanged;
     extension.working = StateInit(core->ini_path) ? 1 : 0;
     extension.tab = "Netplay";
-    extension.section = "netplay";
     extension.settings = kSettings.data();
     extension.setting_count = kSettings.size();
     extension.around_tick = &AroundTick;
     extension.connection = &Connection;
     extension.describe_memory = &LogDiffFromSave;
+    extension.save_match = &SaveMatch;
+    extension.load_match = &LoadMatch;
     return &extension;
 }
 

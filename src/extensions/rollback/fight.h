@@ -18,16 +18,17 @@ class FightSampler {
 public:
     // Finds the fighters in the newest save. False if there are none (not in a match).
     auto Find() -> bool;
-    auto Fighters() const -> const std::vector<Fighter>& { return fighters_; }
+    [[nodiscard]] auto Fighters() const -> const std::vector<Fighter>& { return fighters_; }
 
     static constexpr size_t kRngBytes = 20;
-    auto Size() const -> size_t { return size_; }  // bytes per sample: battle RNG, each fighter, round, objects
+    // Bytes per sample: battle RNG, each fighter, round, objects.
+    [[nodiscard]] auto Size() const -> size_t { return size_; }
     void Take(uint8_t* out) const;
     // "LCharacter_xyz+0x123" for an offset in a sample.
-    auto NameOf(size_t offset) const -> std::string;
-    auto RoundIndex() const -> uint32_t;  // 0 in the first round and outside a match
+    [[nodiscard]] auto NameOf(size_t offset) const -> std::string;
+    [[nodiscard]] static auto RoundIndex() -> uint32_t;  // 0 in the first round and outside a match
     // Whether the same fighters are still there.
-    auto Alive() const -> bool;
+    [[nodiscard]] auto Alive() const -> bool;
 
 private:
     std::vector<Fighter> fighters_;

@@ -45,8 +45,8 @@ option(BSR_TESTS "Build the test tools into the DLL" ON)
 option(BSR_LINT "Stricter compiler warnings for the files in src/" OFF)
 
 # Two DLLs. winmm.dll (src/loader) loads the mod and has everything that also works without rollback. The rollback
-# (src/extensions/rollback) is an extension in the bsim folder. src/shared/bsim_extension.h is the link between them,
-# and nothing else. Files in src/shared can be in both.
+# (src/extensions/rollback) is an extension in the bsim/extensions folder. src/shared/bsim_extension.h is the link
+# between them, and nothing else. Files in src/shared can be in both.
 set(BOTH_SOURCES
     src/shared/log.cpp
     src/shared/match_session.cpp
@@ -114,7 +114,7 @@ target_compile_definitions(bsrollback PRIVATE IMGUI_DISABLE_WIN32_DEFAULT_IME_FU
     IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 # The output must be called winmm.dll so game.exe loads it.
 set_target_properties(bsrollback PROPERTIES OUTPUT_NAME winmm PREFIX "")
-set_target_properties(bsim_rollback PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim)
+set_target_properties(bsim_rollback PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bsim/extensions)
 
 foreach(dll bsrollback bsim_rollback)
     # Not each other's folders, so that neither can include a header of the other by accident.

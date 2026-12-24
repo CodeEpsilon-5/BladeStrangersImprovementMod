@@ -14,24 +14,21 @@ An unofficial mod for Blade Strangers on Steam.
 - A menu (F1) for input delay, rollback limit and who in the lobby has the mod
 - Controllers keep working after you unplug them and plug them in again
 
-New since 0.4.8:
+New since 0.5.0:
 
-- The rollback is now a DLL of its own, `bsim_rollback.dll` in the `bsim` folder, with its own version. `winmm.dll`
-  loads it. This makes room for other extensions later
-- The menu shows both versions, and whose rollback works together with yours
-- A fix for a crash of the game right after a match, when both players left at almost the same time. The bug is in the
-  game itself, so earlier versions of the mod can crash there too
+- The mod now loads every extension in the `bsim\extensions` folder, and can switch them on and off in the menu
+- The rollback is one of them, so `bsim_rollback.dll` is now in that folder too
+- A message when the game starts if the rollback is missing or blocked, for example by an antivirus program
 
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 
-**This is an early version.** It was played online between a Steam Deck and a Linux PC: three matches (seven rounds)
-with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The Steam Deck drew about
-41 frames per second instead of 60. The game is slow there without the mod too, with about 45 in training mode. This
-version hasn't been played on Windows yet, where 0.4.8 was the last version played. Slower PCs may stutter during
-rollbacks. AMD graphics on Windows, a ping of much more than 100 ms and ranked are untested. Expect problems, and see
-README.txt for how to report them.
+**This is an early version.** It hasn't been played online yet. Version 0.5.0 was, between a Steam Deck and a Linux PC:
+three matches (seven rounds) with rollback at a ping of about 40 ms, without a desync or a crash. On Windows, 0.4.8 was
+the last version played. The game is slow on the Steam Deck, also without the mod: about 45 frames per second in
+training mode. Slower PCs may stutter during rollbacks. AMD graphics on Windows, a ping of much more than 100 ms and
+ranked are untested. Expect problems, and see README.txt for how to report them.
 
-**Known issues,** both seen once:
+**Known issues,** both seen once with 0.5.0:
 
 - On a Windows PC, the game crashed as it started. An antivirus program may have blocked a part of the mod, but
   that isn't certain. README.txt says what to do then.

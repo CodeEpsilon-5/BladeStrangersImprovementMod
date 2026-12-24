@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-BSIM is a `winmm.dll`, and an extension that it loads, `bsim/bsim_rollback.dll`. It adds rollback netcode and other
+BSIM is a `winmm.dll`, and an extension that it loads, `bsim/extensions/bsim_rollback.dll`. It adds rollback netcode and other
 improvements to Blade Strangers, a 32-bit Windows game that we have no source for. [README.md](README.md) has the source
 layout, the build steps for each system and how to contribute. This file has what is easy to get wrong.
 
@@ -44,7 +44,7 @@ The tests run on Linux, without the game. They need `g++`, and the ones with `-m
 ```sh
 tests/online_round_test.sh  # two simulated PCs play rounds over a bad connection; needs the build folder
 FOLDERS="-Isrc/shared -Isrc/loader -Isrc/extensions/rollback"
-for name in copy_around gpu_objects joystick_slots lobby_entry lock_state page_store rematch_vote sound_refs; do
+for name in copy_around extension_file gpu_objects joystick_slots lobby_entry lock_state page_store rematch_vote sound_refs; do
     g++ -std=c++20 -O1 $FOLDERS tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
 done
 g++ -m32 -std=c++20 $FOLDERS tests/shared_state_test.cpp src/extensions/rollback/shared_state.cpp -o /tmp/bsim_test &&
@@ -94,7 +94,7 @@ There are five numbers. Raise only the ones that a change needs:
 |---|---|---|
 | `kLoaderVersion` | `src/loader/loader_version.h` | a release changes `winmm.dll` |
 | `kRollbackVersion` | `src/extensions/rollback/rollback_version.h` | a release changes `bsim_rollback.dll` |
-| `kBsimInterface` | `src/shared/bsim_extension.h` | extensions have to be changed or built again. New fields at the end of `BsimCore` or `BsimExtension` don't need it |
+| `kBsimInterface` | `src/shared/bsim_extension.h` | extensions have to be changed or built again. New fields at the end of `BsimDeclaration`, `BsimCore` or `BsimExtension` don't need it |
 | `kProtocol` | `src/extensions/rollback/rollback_version.h` | two players can't use rollback together any more |
 | `kRematchProtocol` | `src/loader/loader_version.h` | the messages about rematches change |
 

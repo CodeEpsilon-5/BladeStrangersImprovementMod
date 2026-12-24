@@ -11,10 +11,10 @@ template <typename T>
 auto PatchIat(uint32_t iat_rva, T hook, T* real) -> bool {
     auto* slot = AsPointer<T*>(Rva(iat_rva));
     DWORD old;
-    if (!VirtualProtect(slot, sizeof(T), PAGE_READWRITE, &old)) return false;
+    if (!VirtualProtect(static_cast<void*>(slot), sizeof(T), PAGE_READWRITE, &old)) { return false; }
     *real = *slot;
     *slot = hook;
-    VirtualProtect(slot, sizeof(T), old, &old);
+    VirtualProtect(static_cast<void*>(slot), sizeof(T), old, &old);
     return true;
 }
 

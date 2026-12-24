@@ -21,6 +21,7 @@ constexpr Player kPlayers[] = {
 std::map<std::string, std::string> g_ours;
 struct Callback { void* const* vtable; } *g_callback = nullptr;
 int g_iface;
+bool g_left = false;
 }  // namespace
 API int SteamAPI_GetHSteamUser() { return 1; }
 API int SteamAPI_GetHSteamPipe() { return 1; }
@@ -31,7 +32,7 @@ API void* SteamAPI_ISteamClient_GetISteamMatchmaking(void*, int, int, const char
 API void SteamAPI_RegisterCallback(void* callback, int) { g_callback = static_cast<Callback*>(callback); }
 API uint64_t SteamAPI_ISteamUser_GetSteamID(void*) { return kSelf; }
 API const char* SteamAPI_ISteamFriends_GetFriendPersonaName(void*, uint64_t id) { return kPlayers[id - 1].name; }
-API int SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(void*, uint64_t lobby) { return lobby == kLobby ? 8 : 0; }
+API int SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(void*, uint64_t lobby) { return lobby == kLobby && !g_left ? 8 : 0; }
 API uint64_t SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(void*, uint64_t, int i) { return kPlayers[i].id; }
 API const char* SteamAPI_ISteamMatchmaking_GetLobbyMemberData(void*, uint64_t, uint64_t id, const char* key) {
     static char shared[256];  // like Steam's, the next call may overwrite it
@@ -44,4 +45,5 @@ API void TestEnterLobby() {
     uint64_t entered[3] = {kLobby};
     reinterpret_cast<void(__thiscall*)(void*, void*)>(g_callback->vtable[1])(g_callback, entered);
 }
+API void TestLeaveLobby() { g_left = true; }
 API const char* TestOurEntry(const char* key) { return g_ours[key].c_str(); }

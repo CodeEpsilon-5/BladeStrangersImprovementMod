@@ -14,6 +14,8 @@
 // Hotkeys (in game): F5 = save, F6 = load, F7 = determinism test (synctest.h), F4 = rollback
 // stress test (stress.h), F8 = log heap stats.
 
+enum class BsimSaveResult : uint8_t;  // bsim_extension.h
+
 namespace bsr {
 
 // For the crash logger: how the memory at `addr` differs from the last save, if it is part
@@ -55,6 +57,11 @@ auto InSavedMemory(uintptr_t addr) -> bool;
 void ForEachMainBlock(const std::function<void(uintptr_t, uint32_t size)>& visit);
 
 void ForgetSaves();
+
+// For extensions, offline: one save, which only counts for the round it was made in. Call them before
+// AroundTick on the same thread, never from inside a tick.
+auto SaveMatch() -> BsimSaveResult;
+auto LoadMatch() -> BsimSaveResult;
 
 // For online rounds: memory that loads must leave alone, because other threads work with it.
 // Each belongs to an allocated block; if that block is freed, its memory is ordinary again.

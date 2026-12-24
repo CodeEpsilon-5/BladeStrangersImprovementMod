@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <optional>
 
@@ -8,11 +9,11 @@ namespace bsr {
 // the Steam lobby, which can hold more people than that and doesn't say who does what.
 struct MatchSession {
     uint64_t self = 0;
-    uint64_t fighters[2] = {};  // Steam ids of P1 and P2, 0 = not known (yet)
+    std::array<uint64_t, 2> fighters = {};  // Steam ids of P1 and P2, 0 = not known (yet)
     int local_player = -1;      // 0 = P1, 1 = P2, -1 = we are watching
     int spectators = 0;
     // The player we fight against, 0 if there is none.
-    auto Opponent() const -> uint64_t { return local_player < 0 ? 0 : fighters[1 - local_player]; }
+    [[nodiscard]] auto Opponent() const -> uint64_t { return local_player < 0 ? 0 : fighters[size_t(1 - local_player)]; }
 };
 // Nothing outside of a session. Game thread only.
 auto CurrentMatchSession() -> std::optional<MatchSession>;

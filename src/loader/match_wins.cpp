@@ -1,6 +1,7 @@
 #include "match_wins.h"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <vector>
 
@@ -16,7 +17,6 @@ namespace {
 
 // LGameMode_battle, as in rematch.cpp
 constexpr uint32_t kGameType = 0x3C, kRoom = 0x0C, kCasual = 0x0D, kWinsNeeded = 0x64;
-constexpr uint32_t kIntroState = 9;  // the first state of a round with a picture
 
 auto Read32(uintptr_t address) -> uint32_t { return *AsPointer<const uint32_t*>(address); }
 
@@ -32,10 +32,11 @@ std::vector<Score> g_scores;
 // Forgets everyone who has left the lobby, and everything if we have.
 void FollowLobby() {
     const Lobby& lobby = CurrentLobby();
-    if (lobby.id != g_lobby) g_scores.clear();
+    if (lobby.id != g_lobby) { g_scores.clear(); }
     g_lobby = lobby.id;
     std::erase_if(g_scores, [&](const Score& score) {
-        return std::none_of(lobby.players.begin(), lobby.players.end(), [&](const LobbyPlayer& player) { return player.id == score.opponent; });
+        return std::ranges::none_of(lobby.players,
+                                    [&](const LobbyPlayer& player) { return player.id == score.opponent; });
     });
 }
 
@@ -45,14 +46,14 @@ void FollowLobby() {
 auto ScoreIn(const std::optional<MatchSession>& match) -> Score* {
     FollowLobby();
     const uint64_t opponent = match ? match->Opponent() : 0;
-    if (!opponent) return nullptr;
+    if (opponent == 0) { return nullptr; }
     const auto& players = CurrentLobby().players;
-    if (std::none_of(players.begin(), players.end(),
-                     [&](const LobbyPlayer& player) { return !player.self && player.id == opponent; }))
+    if (std::ranges::none_of(players,
+                             [&](const LobbyPlayer& player) { return !player.self && player.id == opponent; })) {
         return nullptr;
-    auto entry =
-        std::find_if(g_scores.begin(), g_scores.end(), [&](const Score& score) { return score.opponent == opponent; });
-    if (entry == g_scores.end()) entry = g_scores.insert(g_scores.end(), {opponent});
+    }
+    auto entry = std::ranges::find_if(g_scores, [&](const Score& score) { return score.opponent == opponent; });
+    if (entry == g_scores.end()) { entry = g_scores.insert(g_scores.end(), {opponent}); }
     return &*entry;
 }
 
@@ -61,28 +62,27 @@ auto ScoreIn(const std::optional<MatchSession>& match) -> Score* {
 void MatchWinsCount(int winner) {
     const auto match = CurrentMatchSession();
     Score* score = ScoreIn(match);
-    if (!match || !score) return;
+    if (!match || score == nullptr) { return; }
     ++score->matches;
-    if (winner >= 0) ++(winner == match->local_player ? score->mine : score->theirs);
+    if (winner >= 0) { ++(winner == match->local_player ? score->mine : score->theirs); }
     Log("match wins: we have %d, the other player %d, after %d matches", score->mine, score->theirs, score->matches);
 }
 
 auto MatchWinsUpdate() -> bool {
     FollowLobby();
     const uintptr_t battle = Read32(Rva(addr::kBattleModePtr));
-    if (!battle || Read32(battle + addr::kBattleState) < kIntroState) return false;
+    if (battle == 0 || Read32(battle + addr::kBattleState) < addr::kBattleIntro) { return false; }
     const uint32_t type = Read32(battle + kGameType);
-    return (type == kRoom || type == kCasual) && ScoreIn(CurrentMatchSession());
+    return (type == kRoom || type == kCasual) && ScoreIn(CurrentMatchSession()) != nullptr;
 }
 
 void MatchWinsDraw() {
     const auto match = CurrentMatchSession();
     const Score* score = ScoreIn(match);
-    if (!match || !score) return;
+    if (!match || score == nullptr) { return; }
     const int local_player = match->local_player;
-    int wins[2];
-    wins[local_player] = score->mine;
-    wins[1 - local_player] = score->theirs;
+    std::array<int, 2> wins = {score->mine, score->theirs};
+    if (local_player == 1) { std::swap(wins[0], wins[1]); }
     const uintptr_t battle = Read32(Rva(addr::kBattleModePtr));  // MatchWinsUpdate has checked it
     DrawMatchWins(ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, wins, score->matches,
                   int(Read32(battle + kWinsNeeded)));

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 
 namespace bsr {
@@ -10,7 +11,7 @@ namespace bsr {
 
 // How many inputs of each player the game has recorded in this round so far.
 struct RecordedInputs {
-    uint32_t count[2] = {};
+    std::array<uint32_t, 2> count = {};
 };
 auto RecordedSoFar() -> RecordedInputs;
 

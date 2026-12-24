@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cstring>
 #include <vector>
@@ -15,6 +16,8 @@
 namespace bsr {
 namespace {
 
+constexpr uint32_t kDestroyVoice = 0x48;  // in the vtable of an XAudio voice
+
 // A voice is one channel (0x34 bytes, not in saved memory). While it plays, +4 is its
 // RSoundData and +0x28 its state, which holds the XAudio voice (+0x10), gets XAudio's
 // callbacks and has its own reference to the data (+4).
@@ -24,7 +27,10 @@ constexpr uint32_t kStateData = 0x04, kStateXAudio = 0x10;
 struct Part {
     uint32_t offset, size;
 };
-constexpr Part kSoundParts[] = {{0x02, 1}, {0x08, 0x0C}, {0x1C, 0x0C}, {0x2C, 8}};
+constexpr auto kSoundParts = std::to_array<Part>({{.offset = 0x02, .size = 1},
+                                                  {.offset = 0x08, .size = 0x0C},
+                                                  {.offset = 0x1C, .size = 0x0C},
+                                                  {.offset = 0x2C, .size = 8}});
 constexpr uint32_t kHeldCount = 0x3C, kPlayingCount = 0x40;  // RSoundData
 // Three words identify what a sound plays. The first is an object with the samples, which
 // belongs to the sound bank and is shared by every RSoundData made from it.
@@ -36,16 +42,16 @@ auto Word(uintptr_t address) -> uint32_t& { return *AsPointer<uint32_t*>(address
 struct Started {
     uint32_t after_save = 0, tick = 0;
     uintptr_t data = 0;  // 0: nothing we know about
-    uint32_t content[3] = {};
+    std::array<uint32_t, 3> content = {};
     bool loop = false;
 };
-Started g_started[addr::kSoundChannelCount];
+std::array<Started, addr::kSoundChannelCount> g_started;
 
 struct Aside {
-    uint8_t voice[0x34];
+    std::array<uint8_t, addr::kVoiceSize> voice;
     uintptr_t state;      // 0 if the sound already ended by itself
     uintptr_t data;       // 0 if it doesn't exist any more
-    uint32_t content[3];
+    std::array<uint32_t, 3> content;
     uint32_t tick;
     bool loop;
 };
@@ -71,14 +77,16 @@ auto SoundLock() -> uintptr_t { return Manager() + addr::kSoundManagerLockOffset
 // Every voice once.
 auto Voices() -> std::vector<uintptr_t> {
     std::vector<uintptr_t> voices;
-    if (!Manager()) return voices;
-    for (uint32_t i = 0; i < addr::kSoundVoiceCount; ++i)
-        if (uintptr_t voice = Word(Manager() + addr::kSoundVoicesOffset + i * 4)) voices.push_back(voice);
-    std::sort(voices.begin(), voices.end());
-    voices.erase(std::unique(voices.begin(), voices.end()), voices.end());
+    if (Manager() == 0) { return voices; }
+    for (uint32_t i = 0; i < addr::kSoundVoiceCount; ++i) {
+        if (uintptr_t voice = Word(Manager() + addr::kSoundVoicesOffset + (i * 4))) { voices.push_back(voice); }
+    }
+    std::ranges::sort(voices);
+    const auto repeated = std::ranges::unique(voices);
+    voices.erase(repeated.begin(), repeated.end());
     return voices;
 }
-auto Channel(uint32_t index) -> uintptr_t { return Word(Manager() + addr::kSoundChannelsOffset + index * 4); }
+auto Channel(uint32_t index) -> uintptr_t { return Word(Manager() + addr::kSoundChannelsOffset + (index * 4)); }
 
 void AddRef(uintptr_t data) {
     Lock lock(Rva(addr::kRefCountLock));
@@ -92,34 +100,35 @@ void Release(uintptr_t data) {
         Lock lock(Rva(addr::kRefCountLock));
         last = --Word(data + 4) == 0;
     }
-    if (last) AsPointer<void(__fastcall*)(uintptr_t, void*, int)>(Word(Word(data)))(data, nullptr, 1);
+    if (last) { AsPointer<void(__fastcall*)(uintptr_t, void*, int)>(Word(Word(data)))(data, nullptr, 1); }
 }
 
 void Remember(uint32_t channel, uintptr_t data, bool loop) {
     Started& started = g_started[channel];
-    started = {g_newest_save, (*g_tick_counter)(), data, {}, loop};
-    if (data) std::memcpy(started.content, AsPointer<void*>(data + kContent), sizeof(started.content));
+    started = {.after_save = g_newest_save, .tick = (*g_tick_counter)(), .data = data, .content = {}, .loop = loop};
+    if (data != 0) { std::memcpy(started.content.data(), AsPointer<void*>(data + kContent), sizeof(started.content)); }
 }
 
 void End(Aside& aside) {
-    if (!aside.state) return;
+    if (aside.state == 0) { return; }
     using ComCall = void(WINAPI*)(uintptr_t self);
     if (uintptr_t xaudio = Word(aside.state + kStateXAudio)) {
-        AsPointer<ComCall>(Word(Word(xaudio) + 0x48))(xaudio);  // DestroyVoice
+        AsPointer<ComCall>(Word(Word(xaudio) + kDestroyVoice))(xaudio);
         Word(aside.state + kStateXAudio) = 0;
     }
     Word(aside.state + kStateData) = 0;
     AsPointer<void(__fastcall*)(uintptr_t, void*, int)>(Rva(addr::kVoiceStateDelete))(aside.state, nullptr, 0);
-    if (aside.data) ReleaseSound(aside.data, 2);
+    if (aside.data != 0) { ReleaseSound(aside.data, 2); }
 }
 
 // Gives the running sound to this channel. The game's caller expects one reference less.
 void Continue(Aside& aside, uintptr_t voice, uintptr_t data) {
     AsPointer<void(__fastcall*)(uintptr_t, void*, int)>(Rva(addr::kVoiceStop))(voice, nullptr, 0);
     AddRef(data);
-    if (aside.data) ReleaseSound(aside.data, 2);
-    for (const Part& part : kSoundParts)
-        std::memcpy(AsPointer<void*>(voice + part.offset), aside.voice + part.offset, part.size);
+    if (aside.data != 0) { ReleaseSound(aside.data, 2); }
+    for (const Part& part : kSoundParts) {
+        std::memcpy(AsPointer<void*>(voice + part.offset), aside.voice.data() + part.offset, part.size);
+    }
     Word(aside.state + kStateData) = uint32_t(data);
     Word(voice + kVoiceData) = uint32_t(data);
     Word(voice + kVoiceState) = uint32_t(aside.state);
@@ -140,24 +149,25 @@ void bsr_play_sound_hook();
 __attribute__((used, force_align_arg_pointer)) auto __cdecl bsr_play_sound(uint32_t channel, uintptr_t data,
                                                                             uint32_t loop) -> int {
     using namespace bsr;
-    if (g_aside.empty() || channel >= addr::kSoundChannelCount || !data) return 0;
+    if (g_aside.empty() || channel >= addr::kSoundChannelCount || data == 0) { return 0; }
     Lock lock(SoundLock());
     uintptr_t voice = Channel(channel);
-    if (!voice) return 0;
+    if (voice == 0) { return 0; }
     const int tick = int((*g_tick_counter)());
     auto best = g_aside.end();
     int best_distance = kLateTicks + 1;
     for (auto aside = g_aside.begin(); aside != g_aside.end(); ++aside) {
         int distance = std::abs(int(aside->tick) - tick);
-        if (distance >= best_distance || aside->loop != ((loop & 0xFF) != 0) ||
-            std::memcmp(aside->content, AsPointer<void*>(data + kContent), sizeof(aside->content)) != 0)
+        if (distance >= best_distance || aside->loop != (uint8_t(loop) != 0) ||
+            std::memcmp(aside->content.data(), AsPointer<void*>(data + kContent), sizeof(aside->content)) != 0) {
             continue;
+        }
         best = aside;
         best_distance = distance;
     }
-    if (best == g_aside.end()) return 0;
+    if (best == g_aside.end()) { return 0; }
     Remember(channel, data, best->loop);
-    if (best->state) {
+    if (best->state != 0) {
         Continue(*best, voice, data);
         ++g_counts.continued;
     } else {  // the player has already heard all of it
@@ -171,10 +181,9 @@ __attribute__((used, force_align_arg_pointer)) auto __cdecl bsr_play_sound(uint3
 __attribute__((used, force_align_arg_pointer)) void __cdecl bsr_sound_played(uint32_t channel, uint32_t loop,
                                                                               uint32_t played) {
     using namespace bsr;
-    if (!(played & 0xFF) || channel >= addr::kSoundChannelCount) return;
+    if (uint8_t(played) == 0 || channel >= addr::kSoundChannelCount) { return; }
     Lock lock(SoundLock());
-    if (uintptr_t voice = Channel(channel))
-        Remember(channel, Word(voice + kVoiceData), (loop & 0xFF) != 0);
+    if (uintptr_t voice = Channel(channel)) { Remember(channel, Word(voice + kVoiceData), uint8_t(loop) != 0); }
 }
 }
 
@@ -223,21 +232,25 @@ void SoundsAfterSave(uint32_t number) { g_newest_save = number; }
 auto SoundRefs() -> std::vector<uintptr_t> {
     std::vector<uintptr_t> refs;
     for (uintptr_t voice : Voices()) {
-        if (uintptr_t data = Word(voice + kVoiceData)) refs.push_back(data);
-        if (uintptr_t state = Word(voice + kVoiceState))
-            if (uintptr_t data = Word(state + kStateData)) refs.push_back(data);
+        if (uintptr_t data = Word(voice + kVoiceData)) { refs.push_back(data); }
+        if (uintptr_t state = Word(voice + kVoiceState)) {
+            if (uintptr_t data = Word(state + kStateData)) { refs.push_back(data); }
+        }
     }
-    for (const Aside& aside : g_aside)
-        if (aside.state && aside.data) refs.insert(refs.end(), 2, aside.data);
+    for (const Aside& aside : g_aside) {
+        if (aside.state != 0 && aside.data != 0) { refs.insert(refs.end(), 2, aside.data); }
+    }
     return refs;
 }
 
 auto SoundStates() -> std::vector<uintptr_t> {
     std::vector<uintptr_t> states;
-    for (uintptr_t voice : Voices())
-        if (uintptr_t state = Word(voice + kVoiceState)) states.push_back(state);
-    for (const Aside& aside : g_aside)
-        if (aside.state) states.push_back(aside.state);
+    for (uintptr_t voice : Voices()) {
+        if (uintptr_t state = Word(voice + kVoiceState)) { states.push_back(state); }
+    }
+    for (const Aside& aside : g_aside) {
+        if (aside.state != 0) { states.push_back(aside.state); }
+    }
     return states;
 }
 
@@ -251,7 +264,7 @@ void ReleaseSound(uintptr_t data, uint32_t n) {
         }
         // Fewer than there should be: a sound that is never deleted is better than one deleted while in use.
         if (refs < n) {
-            refs = std::max(refs, 1u);
+            refs = std::max(refs, 1U);
             ++g_counts.short_of_refs;
             return;
         }
@@ -263,7 +276,7 @@ void ReleaseSound(uintptr_t data, uint32_t n) {
 void SoundsBeforeLoad(uint32_t target, bool (*was_saved)(uintptr_t)) {
     // Sounds still set aside by an earlier load: their data may not survive this one.
     std::erase_if(g_aside, [&](Aside& aside) {
-        if (!aside.state) return false;
+        if (!aside.state) { return false; }
         if (!was_saved(aside.content[0])) {
             End(aside);
             ++g_counts.ended;
@@ -277,35 +290,37 @@ void SoundsBeforeLoad(uint32_t target, bool (*was_saved)(uintptr_t)) {
     });
     for (uint32_t i = 0; i < addr::kSoundChannelCount; ++i) {
         Started started = g_started[i];
-        if (!started.data || started.after_save < target) continue;
+        if (started.data == 0 || started.after_save < target) { continue; }
         g_started[i] = {};
         uintptr_t voice = Channel(i);
-        if (!voice || *AsPointer<uint8_t*>(voice + kVoiceStarting)) continue;
+        if (voice == 0 || *AsPointer<uint8_t*>(voice + kVoiceStarting) != 0) { continue; }
         Aside aside = {};
-        if (!Word(voice + kVoiceData)) {  // over already
+        if (Word(voice + kVoiceData) == 0) {  // over already
             aside.tick = started.tick;
             aside.loop = started.loop;
-            std::memcpy(aside.content, started.content, sizeof(aside.content));
+            aside.content = started.content;
             g_aside.push_back(aside);
             ++g_counts.over;
             continue;
         }
         // The samples themselves are newer than the save: StopSoundsNewerThanSave ends it.
-        if (Word(voice + kVoiceData) != started.data || !Word(voice + kVoiceState) || !was_saved(started.content[0]))
+        if (Word(voice + kVoiceData) != started.data || Word(voice + kVoiceState) == 0 ||
+            !was_saved(started.content[0])) {
             continue;
-        std::memcpy(aside.voice, AsPointer<void*>(voice), sizeof(aside.voice));
+        }
+        std::memcpy(aside.voice.data(), AsPointer<void*>(voice), sizeof(aside.voice));
         aside.state = Word(voice + kVoiceState);
         aside.data = started.data;
         aside.tick = started.tick;
         aside.loop = started.loop;
-        std::memcpy(aside.content, started.content, sizeof(aside.content));
+        aside.content = started.content;
         if (!was_saved(started.data)) {  // about to become other memory: only the replay knows the new object
             aside.data = 0;
             Word(aside.state + kStateData) = 0;
             ++g_counts.new_data;
         }
         AsPointer<void(__fastcall*)(uintptr_t)>(Rva(addr::kVoiceEndFades))(voice);
-        for (const Part& part : kSoundParts) std::memset(AsPointer<void*>(voice + part.offset), 0, part.size);
+        for (const Part& part : kSoundParts) { std::memset(AsPointer<void*>(voice + part.offset), 0, part.size); }
         Word(voice + kVoiceData) = 0;
         Word(voice + kVoiceState) = 0;
         g_aside.push_back(aside);
@@ -315,15 +330,15 @@ void SoundsBeforeLoad(uint32_t target, bool (*was_saved)(uintptr_t)) {
 }
 
 void SoundsAfterRealTick() {
-    if (g_aside.empty()) return;
+    if (g_aside.empty()) { return; }
     Lock lock(SoundLock());
     // The counter is still that of the tick that just ran. A sound from a later tick means
     // that the player went back by hand (F6) and time runs on from there.
     const int now = int((*g_tick_counter)());
     std::erase_if(g_aside, [&](Aside& aside) {
         int age = now - int(aside.tick);
-        if (age >= 0 && age <= kLateTicks) return false;
-        if (aside.state) ++g_counts.ended;
+        if (age >= 0 && age <= kLateTicks) { return false; }
+        if (aside.state) { ++g_counts.ended; }
         End(aside);
         return true;
     });
@@ -333,7 +348,7 @@ void LogSounds() {
     Log("  sounds: %u set aside by loads (%u with data newer than the save), %u continued, %u ended; %u were already "
         "over, %u of them not repeated", g_counts.aside, g_counts.new_data, g_counts.continued, g_counts.ended,
         g_counts.over, g_counts.repeated);
-    if (g_counts.short_of_refs) Log("  sounds: %u had FEWER references than expected", g_counts.short_of_refs);
+    if (g_counts.short_of_refs != 0) { Log("  sounds: %u had FEWER references than expected", g_counts.short_of_refs); }
     g_counts = {};
 }
 

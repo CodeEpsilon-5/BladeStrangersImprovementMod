@@ -6,11 +6,13 @@
 
 #include <MinHook.h>
 
+#include <array>
 #include <cstdlib>
 #include <cstring>
-#include <iterator>
+#include <string>
 
 #include "addresses.h"
+#include "import.h"
 #include "log.h"
 #include "controllers.h"
 #include "crash.h"
@@ -36,22 +38,29 @@ auto LoadRealWinmm() -> bool;  // src/loader/proxy/winmm_proxy.cpp
 namespace bsr {
 namespace {
 
-constexpr wchar_t kIniName[] = L"bsrollback.ini";
-wchar_t g_ini[MAX_PATH + std::size(kIniName)];  // room for the longest folder and the file name
+constexpr DWORD kStartPollMs = 10, kStartWaitMs = 30000;  // for the code of the game to be decrypted
+constexpr int kHookPolls = 1000;                          // then this many more for the hook to run
+#if BSR_TESTS
+constexpr size_t kNameSize = 64, kKeysSize = 4096;
+constexpr DWORD kReportDelayMs = 1000;
+#endif
+
+constexpr auto kIniName = std::to_array(L"bsrollback.ini");
+std::array<wchar_t, MAX_PATH + kIniName.size()> g_ini;  // room for the longest folder and the file name
 
 void FindIni() {
-    GetModuleFileNameW(nullptr, g_ini, MAX_PATH);
-    wchar_t* slash = wcsrchr(g_ini, L'\\');
-    if (slash) *(slash + 1) = 0;
-    lstrcatW(g_ini, kIniName);
+    GetModuleFileNameW(nullptr, g_ini.data(), MAX_PATH);
+    wchar_t* slash = wcsrchr(g_ini.data(), L'\\');
+    if (slash != nullptr) { *(slash + 1) = 0; }
+    lstrcatW(g_ini.data(), kIniName.data());
 }
 
 auto IniInt(const wchar_t* section, const wchar_t* key, int def) -> int {
-    return static_cast<int>(GetPrivateProfileIntW(section, key, def, g_ini));
+    return static_cast<int>(GetPrivateProfileIntW(section, key, def, g_ini.data()));
 }
 
 auto GameCodeReady() -> bool {
-    return std::memcmp(AsPointer<const void*>(Rva(addr::kOriginalEntry)), addr::kOriginalEntryBytes,
+    return std::memcmp(AsPointer<const void*>(Rva(addr::kOriginalEntry)), addr::kOriginalEntryBytes.data(),
                        sizeof(addr::kOriginalEntryBytes)) == 0;
 }
 
@@ -63,17 +72,17 @@ void LogRng(const char* label, uint32_t rva) {
 
 // Reads [probes] from the ini: name=0xRVA. Falls back to the built-in list.
 void InstallProbes() {
-    static char names[kMaxProbes][64];
-    wchar_t keys[4096];
-    DWORD len = GetPrivateProfileStringW(L"probes", nullptr, L"", keys, 4096, g_ini);
-    int added = 0;
-    for (wchar_t* k = keys; len && *k && added < kMaxProbes; k += lstrlenW(k) + 1) {
-        wchar_t val[64];
-        GetPrivateProfileStringW(L"probes", k, L"", val, 64, g_ini);
-        uint32_t rva = wcstoul(val, nullptr, 0);
-        if (!rva) continue;
-        WideCharToMultiByte(CP_UTF8, 0, k, -1, names[added], 64, nullptr, nullptr);
-        if (ProbeAdd(names[added], rva)) ++added;
+    static std::array<std::array<char, kNameSize>, kMaxProbes> names;
+    std::array<wchar_t, kKeysSize> keys;
+    DWORD len = GetPrivateProfileStringW(L"probes", nullptr, L"", keys.data(), keys.size(), g_ini.data());
+    size_t added = 0;
+    for (wchar_t* k = keys.data(); len != 0 && *k != 0 && added < kMaxProbes; k += lstrlenW(k) + 1) {
+        std::array<wchar_t, kNameSize> val;
+        GetPrivateProfileStringW(L"probes", k, L"", val.data(), val.size(), g_ini.data());
+        uint32_t rva = wcstoul(val.data(), nullptr, 0);
+        if (rva == 0) { continue; }
+        WideCharToMultiByte(CP_UTF8, 0, k, -1, names[added].data(), kNameSize, nullptr, nullptr);
+        if (ProbeAdd(names[added].data(), rva)) { ++added; }
     }
     if (added == 0) {
         Log("no [probes] in bsrollback.ini, using the built-in list");
@@ -99,30 +108,49 @@ auto WINAPI SwapHook(HDC device_context) -> BOOL {
 decltype(&GetKeyboardState) g_real_keyboard = nullptr;
 auto WINAPI KeyboardHook(PBYTE keys) -> BOOL {
     BOOL success = g_real_keyboard(keys);
-    if (success && keys) MenuFilterKeyboard(keys);
+    if (success != 0 && keys != nullptr) { MenuFilterKeyboard(std::span<BYTE, kKeyCount>(keys, kKeyCount)); }
     return success;
 }
 void InstallMenu() {
-    SettingsLoad(g_ini);
+    SettingsLoad(g_ini.data());
     if (!PatchIat(addr::kIatSwapBuffers, &SwapHook, &g_real_swap) ||
-        !PatchIat(addr::kIatGetKeyboardState, &KeyboardHook, &g_real_keyboard))
+        !PatchIat(addr::kIatGetKeyboardState, &KeyboardHook, &g_real_keyboard)) {
         Log("menu: could not install the hooks");
+    }
 }
 
 // Wine or real Windows, for reading other people's logs.
 void LogSystem() {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    const auto wine = reinterpret_cast<const char*(__cdecl*)()>(reinterpret_cast<void*>(GetProcAddress(ntdll, "wine_get_version")));
+    const auto wine = ImportedFunction<const char*(__cdecl*)()>(ntdll, "wine_get_version");
     SYSTEM_INFO info;
     GetNativeSystemInfo(&info);
-    Log("system: %s%s, %lu processors", wine ? "Wine " : "Windows", wine ? wine() : "", info.dwNumberOfProcessors);
+    Log("system: %s%s, %lu processors", wine != nullptr ? "Wine " : "Windows", wine != nullptr ? wine() : "",
+        info.dwNumberOfProcessors);
+}
+
+// Antivirus programs sometimes take the rollback away. In the game this is easy to miss, so say it before the
+// game has a window, and wait until the player has read it.
+void WarnAboutRollback() {
+    const RollbackState state = CurrentRollbackState();
+    if (state != RollbackState::kMissing && state != RollbackState::kBlocked) {
+        return;
+    }
+    std::wstring text = state == RollbackState::kMissing
+                            ? L"The rollback is missing: there is no bsim_rollback.dll in the bsim\\extensions folder."
+                            : L"The rollback can't be loaded: Windows can't use bsim_rollback.dll in the bsim\\extensions folder.";
+    text += L"\n\nThe game still works, but online matches use its own netcode.\n\n"
+            L"An antivirus program, such as Windows Defender, may have removed or blocked the file. Windows Security lists "
+            L"what it did under \"Protection history\". Otherwise, install the mod again, with the whole bsim folder.\n\n"
+            L"To play without rollback and without this message, set state=0 under [general] in bsrollback.ini.";
+    MessageBoxW(nullptr, text.c_str(), L"Blade Strangers Improvement Mod", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
 }
 
 volatile LONG g_init_started = 0;
 HMODULE g_winmm = nullptr;  // this DLL
 
 void InitOnce(const char* when) {
-    if (InterlockedExchange(&g_init_started, 1)) return;
+    if (InterlockedExchange(&g_init_started, 1)) { return; }
     FindIni();
     LogInit(IniInt(L"general", L"console", 0) != 0);
     Log("Blade Strangers Improvement Mod %s%s loaded, extension interface %u. game.exe base %#x, hooks installed %s", kLoaderVersion,
@@ -140,19 +168,22 @@ void InitOnce(const char* when) {
 #endif
     ControllersInit();  // before the menu, whose hook calls ControllersUpdate
     InstallMenu();
-    if (!RematchInit()) Log("no rematches after online matches");
+    if (!RematchInit()) { Log("no rematches after online matches"); }
     FreezeInit(true);
     LateMessagesInit();
 #if BSR_TESTS
-    if (IniInt(L"general", L"log_input", 0)) InputLogInit();
+    if (IniInt(L"general", L"log_input", 0) != 0) { InputLogInit(); }
 #endif
-    if (IniInt(L"general", L"state", 1) == 0) {
-        ExtensionsOff("it is switched off in bsrollback.ini");
-    } else if (!GameTickInit()) {
+    if (!GameTickInit()) {
         ExtensionsOff("the game's tick could not be hooked");
-    } else {
-        ExtensionsLoad(g_ini);
+        return;
     }
+    const bool with_rollback = IniInt(L"general", L"state", 1) != 0;
+    if (!with_rollback) {
+        Log("rollback: switched off in bsrollback.ini");
+    }
+    ExtensionsLoad(g_ini.data(), with_rollback);
+    WarnAboutRollback();
 }
 
 // SteamStub decrypts .text after our DllMain has already run, so hooking there would patch
@@ -160,27 +191,29 @@ void InitOnce(const char* when) {
 // then the code is decrypted. (The game's security cookie setup would be earlier still, but
 // it makes no import call when the loader has already set the cookie, as Wine does.)
 void BeforeHeaps() {
-    if (GameCodeReady()) InitOnce("before the game started");
+    if (GameCodeReady()) { InitOnce("before the game started"); }
 }
 
-auto WINAPI InitThread(void*) -> DWORD {
+auto WINAPI InitThread(void* /*unused*/) -> DWORD {
     // Safety net in case the hook above never runs.
-    for (int waited = 0; !g_init_started; waited += 10) {
+    for (DWORD waited = 0; g_init_started == 0; waited += kStartPollMs) {
         if (GameCodeReady()) {
-            for (int i = 0; i < 1000 && !g_init_started; ++i) Sleep(10);
+            for (int i = 0; i < kHookPolls && g_init_started == 0; ++i) { Sleep(kStartPollMs); }
             InitOnce("late: saves will be slow");
             break;
         }
-        if (waited > 30000) return 0;  // not the game.exe we know
-        Sleep(10);
+        if (waited > kStartWaitMs) {
+            return 0;  // not the game.exe we know
+        }
+        Sleep(kStartPollMs);
     }
 #if BSR_TESTS
-    Sleep(1000);  // the log and the ini path are set up by now
+    Sleep(kReportDelayMs);  // the log and the ini path are set up by now
 
     const int interval = IniInt(L"general", L"report_ms", 1000);
     for (;;) {
-        Sleep(interval);
-        if (IniInt(L"general", L"report", 1) == 0 && !(GetAsyncKeyState(VK_F9) & 1)) continue;
+        Sleep(DWORD(interval));
+        if (IniInt(L"general", L"report", 1) == 0 && (GetAsyncKeyState(VK_F9) & 1) == 0) { continue; }
         Log("---- report ----");
         ProbeReport();
         LogRng("rng A", addr::kRngA);
@@ -194,15 +227,15 @@ auto WINAPI InitThread(void*) -> DWORD {
 }  // namespace
 }  // namespace bsr
 
-auto WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) -> BOOL {
+auto WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID /*unused*/) -> BOOL {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(inst);
         bsr::g_winmm = inst;
-        if (!LoadRealWinmm()) return FALSE;
+        if (!LoadRealWinmm()) { return FALSE; }
         // Loader lock is held here: do the real work later.
         bsr::EarlyStartInit(&bsr::BeforeHeaps);
         HANDLE thread = CreateThread(nullptr, 0, bsr::InitThread, nullptr, 0, nullptr);
-        if (thread) CloseHandle(thread);
+        if (thread != nullptr) { CloseHandle(thread); }
     }
     return TRUE;
 }

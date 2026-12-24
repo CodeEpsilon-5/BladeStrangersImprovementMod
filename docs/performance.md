@@ -39,7 +39,7 @@ The game runs 60 ticks per second. Each frame has **16.7 ms** for the game's tic
 |---|---|
 | Any frame, also with the longest rollback (7 ticks) | Under 16.7 ms on every PC that runs the game smoothly without the mod |
 | A tick with a rollback, on our Linux test PC | About 2 ms, so that a PC at the minimum could keep up |
-| An extension, for each tick | Under 0.1 ms on a fast PC. A rollback runs up to 8 ticks in one frame, so it counts up to 8 times |
+| An extension, for each tick | Under 0.1 ms on a fast PC. A rollback runs up to 8 ticks in one frame, so hooks inside the tick count up to 8 times. `around_tick` counts once |
 | Memory for the rollback | No more than now, about 200 MB |
 | Processor | Nothing newer than SSE3, which a Core Duo has |
 | Graphics | Nothing newer than OpenGL 3.1 |
@@ -80,7 +80,7 @@ So far:
   needs a match with a higher ping. It drew about 41 frames per second instead of 60, with a power limit of 8 W and also
   with 15 W. The mod isn't the main cause: training mode runs at about 45 there, both with and without the mod, and
   V-Sync makes no difference. Why the game is that slow there isn't known.
-- 0.5.0 hasn't been measured on Windows.
+- 0.5.0 hasn't been measured on Windows, and later versions haven't been measured at all.
 
 ## How to measure
 

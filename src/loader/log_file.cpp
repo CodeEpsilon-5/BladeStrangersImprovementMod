@@ -2,8 +2,8 @@
 
 #include <windows.h>
 
+#include <array>
 #include <cstdio>
-#include <iterator>
 
 namespace bsr {
 
@@ -15,15 +15,15 @@ void LogInit(bool console) {
     InitializeCriticalSection(&g_log_lock);
 
     // Room for a folder of any length that Windows returns here, plus the file name.
-    constexpr wchar_t kFileName[] = L"bsrollback.log";
-    wchar_t path[MAX_PATH + std::size(kFileName)];
-    GetModuleFileNameW(nullptr, path, MAX_PATH);
-    wchar_t* slash = wcsrchr(path, L'\\');
-    if (slash) *(slash + 1) = 0;
-    lstrcatW(path, kFileName);
-    g_log = _wfopen(path, L"w");
+    constexpr auto kFileName = std::to_array(L"bsrollback.log");
+    std::array<wchar_t, MAX_PATH + kFileName.size()> path;
+    GetModuleFileNameW(nullptr, path.data(), MAX_PATH);
+    wchar_t* slash = wcsrchr(path.data(), L'\\');
+    if (slash != nullptr) { *(slash + 1) = 0; }
+    lstrcatW(path.data(), kFileName.data());
+    g_log = _wfopen(path.data(), L"w");
 
-    if (console && AllocConsole()) {
+    if (console && AllocConsole() != 0) {
         FILE* stream;
         freopen_s(&stream, "CONOUT$", "w", stdout);
         g_console = true;
@@ -32,23 +32,23 @@ void LogInit(bool console) {
 
 void LogLine(const char* text) {
     constexpr size_t kLongest = 2100;  // the longest that Log makes, and the time
-    char buf[kLongest];
+    std::array<char, kLongest> buf;
     SYSTEMTIME time;
     GetLocalTime(&time);
-    snprintf(buf, sizeof(buf), "[%02d:%02d:%02d.%03d] %s", time.wHour, time.wMinute, time.wSecond, time.wMilliseconds,
-             text);
+    snprintf(buf.data(), buf.size(), "[%02d:%02d:%02d.%03d] %s", time.wHour, time.wMinute, time.wSecond,
+             time.wMilliseconds, text);
 
     EnterCriticalSection(&g_log_lock);
-    if (g_log) {
-        fputs(buf, g_log);
+    if (g_log != nullptr) {
+        fputs(buf.data(), g_log);
         fputc('\n', g_log);
         fflush(g_log);
     }
     if (g_console) {
-        fputs(buf, stdout);
+        fputs(buf.data(), stdout);
         fputc('\n', stdout);
     }
-    OutputDebugStringA(buf);
+    OutputDebugStringA(buf.data());
     LeaveCriticalSection(&g_log_lock);
 }
 

@@ -27,6 +27,9 @@ auto CanRollBackWith(const LobbyPlayer& player) -> bool;
 
 // Call once per drawn frame, on the game thread. Does real work twice a second.
 void LobbyUpdate();
+// Whether we are in a lobby. True at once when Steam says so, and false up to half a second after we left.
+// Any thread.
+auto InLobby() -> bool;
 // As of the last LobbyUpdate. Same thread only.
 auto CurrentLobby() -> const Lobby&;
 

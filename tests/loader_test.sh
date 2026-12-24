@@ -1,9 +1,10 @@
 #!/bin/sh
 # Loads winmm.dll and bsim_rollback.dll the way the game does, under Wine, in a stand-in for the game.
 # Usage: loader_test.sh <decrypted game.exe> <build folder> [output folder]
-# Checks a normal start, a missing, broken, older and newer rollback DLL, rollback switched off, and the example of
-# docs/extensions.md in place of the rollback. The pictures of the menu in the output folder are for looking at. Needs mingw-w64, python3, Xvfb and Wine with 32-bit
-# programs and OpenGL.
+# Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off, many extensions
+# at once with files that must be left out, and one that crashes the game while it starts. The pictures of the menu in
+# the output folder are for looking at. Needs mingw-w64, python3, Xvfb and Wine with 32-bit programs
+# and OpenGL.
 set -e
 GAME=$(realpath "$1"); BUILD=$(realpath "$2")
 O=${3:-$(mktemp -d)}; mkdir -p "$O"; O=$(realpath "$O")
@@ -13,9 +14,32 @@ python3 make_host.py "$GAME" "$O/game.exe"
 $CXX driver.cpp -o "$O/driver.dll" -lopengl32 -lgdi32
 $CXX steam_api.cpp -o "$O/steam_api.dll"
 $CXX -DINTERFACE=1000 other_interface.cpp -o "$O/newer.dll"
-$CXX -DINTERFACE=0 other_interface.cpp -o "$O/older.dll"
-../extension_guide_test.sh "$O/guide.dll" rollback > /dev/null  # the only id that winmm.dll loads
+$CXX -DINTERFACE=1 other_interface.cpp -o "$O/older.dll"
 echo "not a DLL" > "$O/broken.dll"
+mkdir -p "$O/dlls"
+../extension_guide_test.sh "$O/dlls/example.dll" > /dev/null
+make_extension() {  # <file> <id> <gameplay> <switching> [option]
+    $CXX -DID="\"$2\"" -DGAMEPLAY="$3" -DSWITCHING="$4" $5 test_extension.cpp -o "$O/$1"
+}
+make_extension dlls/Alpha.dll alpha kUnchanged kAnytime
+make_extension dlls/copy.dll alpha kUnchanged kAnytime
+make_extension dlls/beta.dll beta kUnchanged kRestart
+make_extension dlls/changes.dll changes kChanged kAnytime
+make_extension dlls/false_rollback.dll rollback kUnchanged kAnytime
+make_extension dlls/trainer.dll trainer kOffline kAnytime -DFUNCTION=kUpdateDevice
+make_extension dlls/stuck.dll stuck kOffline kAnytime "-DSTUCK -DFUNCTION=kJoystickRefresh"
+make_extension crash.dll crash kUnchanged kAnytime -DCRASH
+cp "$O/steam_api.dll" "$O/dlls/other.dll"
+echo "notes" > "$O/dlls/readme.txt"
+# The headers of a 64-bit DLL.
+python3 - "$O/dlls/Alpha.dll" "$O/dlls/long.dll" << 'END'
+import struct, sys
+data = bytearray(open(sys.argv[1], "rb").read())
+nt = struct.unpack_from("<I", data, 0x3C)[0]
+struct.pack_into("<H", data, nt + 4, 0x8664)
+struct.pack_into("<H", data, nt + 24, 0x20B)
+open(sys.argv[2], "wb").write(data)
+END
 PREFIX=${WINEPREFIX:-$O/wine}
 # Without the rest of the environment, because Wine 9 crashes if it is very long.
 wine_run() {
@@ -23,25 +47,42 @@ wine_run() {
         WINEPREFIX="$PREFIX" CASE="$CASE" timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" wine "$@"
 }
 FAILED=0
-for CASE in normal missing broken older newer off guide; do
+for CASE in normal missing blocked refused broken older newer off many crash crashed; do
     D=$O/$CASE
-    mkdir -p "$D/bsim"
+    E=$D/bsim/extensions
+    [ "$CASE" != crashed ] || cp -r "$O/crash" "$D"  # the start after the crash
+    mkdir -p "$E"
     cp "$O/game.exe" "$O/driver.dll" "$O/steam_api.dll" "$BUILD/winmm.dll" "$D/"
-    printf '[netplay]\nmax_rollback=5\n' > "$D/bsrollback.ini"
+    [ "$CASE" = crashed ] || printf '[netplay]\nmax_rollback=5\n' > "$D/bsrollback.ini"
+    ROLLBACK=$BUILD/bsim/extensions/bsim_rollback.dll
     case $CASE in
-        normal) cp "$BUILD/bsim/bsim_rollback.dll" "$D/bsim/" ;;
-        off) cp "$BUILD/bsim/bsim_rollback.dll" "$D/bsim/"; printf '[general]\nstate=0\n' >> "$D/bsrollback.ini" ;;
-        missing) ;;
-        *) cp "$O/$CASE.dll" "$D/bsim/bsim_rollback.dll" ;;
+        normal) cp "$ROLLBACK" "$E/" ;;
+        off) cp "$ROLLBACK" "$E/"; printf '[general]\nstate=0\n' >> "$D/bsrollback.ini" ;;
+        missing) cp "$ROLLBACK" "$D/bsim/" ;;
+        many) cp "$ROLLBACK" "$O"/dlls/* "$E/" ;;
+        crash) cp "$ROLLBACK" "$O/crash.dll" "$E/" ;;
+        crashed) ;;
+        blocked) cp "$ROLLBACK" "$E/" ;;
+        # A valid extension that Windows can't load: it needs a DLL that isn't there.
+        refused) sed 's/KERNEL32\.dll/KERNELXX.dll/' "$ROLLBACK" > "$E/bsim_rollback.dll" ;;
+        *) cp "$O/$CASE.dll" "$E/bsim_rollback.dll" ;;
     esac
     echo "$CASE:"
+    if [ "$CASE" = crash ]; then
+        # The next case checks that the game starts again.
+        if (cd "$D" && wine_run game.exe) > /dev/null 2>&1 || ! grep -q "crash: loaded" "$D/bsrollback.log"; then
+            echo "  FAILED: this should have crashed"; FAILED=1
+        else
+            echo "  PASS"
+        fi
+        continue
+    fi
     (cd "$D" && wine_run game.exe) || { echo "  FAILED"; FAILED=1; }
-    for dll in winmm.dll bsim/bsim_rollback.dll; do
-        # Nothing is loaded in these cases, so there is nothing to log.
-        case $CASE,$dll in missing,bsim/* | broken,bsim/* | off,bsim/*) continue ;; esac
-        HASH=$(sha256sum "$D/$dll" | cut -d' ' -f1)
-        grep -q "$(basename "$dll"): SHA-256 $HASH" "$D/bsrollback.log" ||
-            { echo "  FAILED: the log has another SHA-256 for $dll"; FAILED=1; }
-    done
+    # The log has the hash of every DLL that could be loaded, also if it wasn't.
+    (cd "$D" && sha256sum winmm.dll; [ "$CASE" = off ] || [ "$CASE" = blocked ] || find bsim/extensions -name "*.dll" -exec sha256sum {} +) |
+        while read -r hash dll; do
+            grep -q "$(basename "$dll"): SHA-256 $hash" "$D/bsrollback.log" || echo "$dll"
+        done > "$D/wrong_hashes"
+    [ ! -s "$D/wrong_hashes" ] || { echo "  FAILED: the log has another SHA-256 for"; cat "$D/wrong_hashes"; FAILED=1; }
 done
 exit $FAILED

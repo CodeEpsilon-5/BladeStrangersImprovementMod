@@ -16,18 +16,23 @@ public:
 
     void Create(int n, uint32_t* ids) {
         real_create(n, ids);
-        if (tracking_)
-            for (int i = 0; i < n; ++i) created_.push_back({ids[i], newest_});
+        if (tracking_) {
+            for (int i = 0; i < n; ++i) { created_.push_back({ids[i], newest_}); }
+        }
     }
     void Delete(int n, uint32_t* ids) {
-        if (!tracking_) return real_delete(n, ids);
-        for (int i = 0; i < n; ++i)
-            if (ids[i]) deleted_.push_back({ids[i], newest_});
+        if (!tracking_) {
+            real_delete(n, ids);
+            return;
+        }
+        for (int i = 0; i < n; ++i) {
+            if (ids[i] != 0) { deleted_.push_back({ids[i], newest_}); }
+        }
     }
     void BeforeSave(uint32_t newest, uint32_t oldest) {
         tracking_ = true;
         newest_ = newest;
-        while (!created_.empty() && created_.front().after_save < oldest) created_.pop_front();
+        while (!created_.empty() && created_.front().after_save < oldest) { created_.pop_front(); }
         while (!deleted_.empty() && deleted_.front().after_save < oldest) {
             real_delete(1, &deleted_.front().id);
             deleted_.pop_front();
@@ -35,14 +40,14 @@ public:
     }
     void UndoAfter(uint32_t target) {
         kept = removed = 0;
-        for (; !deleted_.empty() && deleted_.back().after_save >= target; ++kept) deleted_.pop_back();
+        for (; !deleted_.empty() && deleted_.back().after_save >= target; ++kept) { deleted_.pop_back(); }
         for (; !created_.empty() && created_.back().after_save >= target; ++removed) {
             real_delete(1, &created_.back().id);
             created_.pop_back();
         }
         newest_ = target;
     }
-    auto Waiting() const -> size_t { return deleted_.size(); }
+    [[nodiscard]] auto Waiting() const -> size_t { return deleted_.size(); }
     size_t kept = 0, removed = 0;  // by the last load
 
 private:

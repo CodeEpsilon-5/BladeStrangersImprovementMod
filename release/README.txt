@@ -32,10 +32,12 @@ INSTALL
    WINEDLLOVERRIDES="winmm=n,b" %command%
 5. Start the game and press F1. The mod's menu should open.
 
-To update, replace winmm.dll and the bsim folder. To uninstall, delete winmm.dll, bsrollback.ini and the
+To update, copy the new files over the old ones. If you had version 0.5.0, you can also delete
+bsim\bsim_rollback.dll: the rollback is now in bsim\extensions. To uninstall, delete winmm.dll, bsrollback.ini and the
 bsim folder, and clear the launch option.
 
-Without bsim\bsim_rollback.dll, the rest of the mod still works, but online matches use the game's own netcode.
+Without bsim\extensions\bsim_rollback.dll, the rest of the mod still works, but online matches use the game's
+own netcode. The mod tells you so when the game starts.
 
 
 IF AN ANTIVIRUS PROGRAM REMOVES OR BLOCKS THE MOD
@@ -43,8 +45,7 @@ IF AN ANTIVIRUS PROGRAM REMOVES OR BLOCKS THE MOD
 Antivirus programs, such as Windows Defender, sometimes take a mod like this for a virus, because it changes how
 the game works while it runs. What happens depends on the file:
 
-- bsim_rollback.dll: the game starts, but online matches use its own netcode. The Netplay tab of the menu (F1)
-  says so.
+- bsim_rollback.dll: the game starts, and a message says that the rollback is missing or can't be loaded.
 - winmm.dll removed: the game starts without the mod. F1 does nothing, and there is no new bsrollback.log.
 - winmm.dll blocked or damaged: the game may close right away or show a Windows error, also without a new
   bsrollback.log. The mod can't show a message then, because none of it runs.
@@ -58,6 +59,20 @@ What to do:
    again. You don't need to turn the antivirus program off. If you aren't sure, uninstall the mod: delete winmm.dll,
    and the game starts without it.
 4. Please report the name of the threat and the file, so that it can be sent to Microsoft as a false alarm.
+
+
+EXTENSIONS
+
+Extensions are DLLs that add something to the mod. The rollback is one of them. To add another one, put it into
+bsim\extensions and start the game. The Extensions tab of the menu (F1) lists them, says why one wasn't loaded, and
+switches them on and off. Some need a restart of the game for that. During an online match, a switch waits until the
+match is over.
+
+Some extensions only run offline, like training tools. The mod switches them off when you enter a lobby, and on again
+after you leave it. Ones that change how online fights play out aren't possible yet, so the mod doesn't load them.
+
+Only use extensions from people you trust: they can do anything on your PC. If one crashes the game while it starts,
+the mod leaves it out the next time. If it crashes the game later, delete its DLL.
 
 
 PLAY ONLINE
@@ -77,10 +92,12 @@ WHAT HAS BEEN TESTED
 The page of each release says how it was tested:
 https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases
 
-This version was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
+This version hasn't been played online yet.
+
+Version 0.5.0 was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
 (seven rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The
 Steam Deck drew about 41 frames per second instead of 60. The game is slow there without the mod too, with about
-45 in training mode. This version hasn't been played on Windows yet.
+45 in training mode. It wasn't played on Windows before its release.
 
 Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
 (six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the
@@ -88,10 +105,12 @@ game crashed on the Windows PC. Versions 0.4.7, 0.4.5 and 0.4.3 were played with
 two with a Windows PC with Intel graphics at 30 to 40 ms. Before that, a test build was played by three people on
 Linux, with one of them watching each round.
 
-New since 0.4.8:
-- The rollback is a DLL of its own, which winmm.dll loads.
-- A fix for that crash. It is a bug of the game itself: it could happen when both players left a match at almost
-  the same time.
+Version 0.5.0 has a fix for that crash. It is a bug of the game itself: it could happen when both players left a
+match at almost the same time.
+
+New since 0.5.0:
+- Extensions besides the rollback, and switching them on and off.
+- A message when the game starts if the rollback is missing or can't be loaded.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.
@@ -103,10 +122,10 @@ Nobody has tested these with any version, as far as we know:
 - Two spectators at the same time.
 
 Known problems:
-- On another Linux PC, the game crashed once at the start of a round, before rollback began. The likely cause is
+- With 0.5.0 on another Linux PC, the game crashed once at the start of a round, before rollback began. The likely cause is
   a damaged game file, because Steam then replaced files there. If this happens to you, right-click the game in
   Steam > Properties > Installed Files, and verify the files.
-- On a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part of the mod,
+- With 0.5.0 on a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part of the mod,
   but that isn't certain yet. See "If an antivirus program removes or blocks the mod" above.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.

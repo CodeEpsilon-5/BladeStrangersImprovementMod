@@ -342,6 +342,54 @@ void ExtensionSettings(uint32_t extension) {
     }
 }
 
+// A list of an extension. Only asks for the names of the rows that show, because there may be thousands.
+void ExtensionEntries(const BsimList& list) {
+    constexpr uint32_t kMostEntries = 100000;
+    constexpr float kRows = 8;
+    const auto count = static_cast<int>(std::min(list.count(), kMostEntries));
+    ImGui::TextUnformatted(list.label);
+    if (count == 0) {
+        ImGui::TextDisabled("%s", list.empty != nullptr ? list.empty : "Empty");
+        return;
+    }
+    const float row_height = ImGui::GetTextLineHeightWithSpacing();
+    const float height = (std::min(static_cast<float>(count), kRows) * row_height) + (2 * ImGui::GetStyle().FramePadding.y);
+    if (!ImGui::BeginListBox("##list", {-1, height})) {
+        return;
+    }
+    const int32_t chosen = list.chosen();
+    int clicked = -1;
+    ImGuiListClipper clipper;
+    clipper.Begin(count, row_height);
+    while (clipper.Step()) {
+        for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+            ImGui::PushID(i);
+            // The name isn't the label, because ImGui leaves out what follows a ## in one.
+            const float left = ImGui::GetCursorPosX();
+            if (ImGui::Selectable("##entry", i == chosen)) {
+                clicked = i;
+            }
+            const char* name = list.name(static_cast<uint32_t>(i));
+            ImGui::SameLine(left);
+            ImGui::TextUnformatted(name != nullptr ? name : "");
+            ImGui::PopID();
+        }
+    }
+    ImGui::EndListBox();
+    if (clicked >= 0) {
+        list.choose(static_cast<uint32_t>(clicked));
+    }
+}
+
+void ExtensionLists(const BsimExtension& offers) {
+    for (uint32_t i = 0; i < offers.list_count; ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        ExtensionEntries(offers.lists[i]);
+        ImGui::PopID();
+        ImGui::Spacing();
+    }
+}
+
 void NetplayTab() {
     if (const char* why = WhyNoRollback(); why != nullptr) {
         ImGui::PushStyleColor(ImGuiCol_Text, kWarn);
@@ -394,12 +442,12 @@ void ExtensionsTab() {
     }
 }
 
-// Each extension that is on and has settings gets a tab. The rollback has the Netplay tab instead.
+// Each extension that is on and has settings or lists gets a tab. The rollback has the Netplay tab instead.
 void TabsOfExtensions(float item_width) {
     for (uint32_t i = 0; i < ExtensionCount(); ++i) {
         const BsimExtension* offers = ActiveExtension(i);
         const ExtensionStatus status = StatusOf(i);
-        if (offers == nullptr || offers->setting_count == 0 || status.id == kRollbackId) {
+        if (offers == nullptr || (offers->setting_count == 0 && offers->list_count == 0) || status.id == kRollbackId) {
             continue;
         }
         // Two may have the same name, so ImGui gets the id too.
@@ -408,6 +456,7 @@ void TabsOfExtensions(float item_width) {
             ImGui::Spacing();
             ImGui::PushItemWidth(item_width);
             ExtensionSettings(i);
+            ExtensionLists(*offers);
             ImGui::TextDisabled("%s %s", status.id.c_str(), status.version.c_str());
             ImGui::PopItemWidth();
             ImGui::EndTabItem();

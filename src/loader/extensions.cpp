@@ -31,6 +31,7 @@ using extension_file::Text;
 constexpr const wchar_t* kRollbackFile = L"bsim_rollback.dll";
 constexpr const char* kSwitches = "extensions";  // section of the ini
 constexpr size_t kMostExtensions = lobby_entry::kMostExtensions;
+constexpr uint32_t kSlots = 8;  // for the saves of each extension, which reads this from BsimCore
 
 // What the ini has for each id. An extension that crashes the game while it starts leaves kStarting behind,
 // and is left out from then on, or the game couldn't start any more.
@@ -51,6 +52,7 @@ struct Extension {
     BsimExtension offers = {};         // our copy: zeros where the extension's struct is shorter
     std::string section;               // of its settings in the ini
     std::vector<int32_t> values;
+    std::array<bool, kSlots> slot_saved = {};  // since we were last online
 
     [[nodiscard]] auto Id() const -> std::string { return std::string(Text(declaration.id)); }
     [[nodiscard]] auto Version() const -> std::string { return std::string(Text(declaration.version)); }
@@ -92,6 +94,7 @@ auto __cdecl LobbySize() -> uint32_t { return static_cast<uint32_t>(CurrentLobby
 auto Online() -> bool { return InLobby() || OnlineSession(); }
 
 bool g_may_save = false;    // between two ticks, in the `around_tick` of an extension
+size_t g_caller = 0;         // that extension
 bool g_match_saved = false;  // since we were last online
 
 // Why the match can't be saved or loaded now, or kDone if it can.
@@ -126,6 +129,53 @@ auto __cdecl LoadMatch() -> BsimSaveResult {
     return g_match_saved ? g_extensions[kRollbackIndex]->offers.load_match() : BsimSaveResult::kNoSave;
 }
 
+// The same for the slots of the extension that asks.
+auto SlotAllowed(uint32_t slot) -> BsimSaveResult {
+    const BsimSaveResult allowed = SavingAllowed();
+    if (allowed != BsimSaveResult::kDone) {
+        return allowed;
+    }
+    const BsimExtension& rollback = g_extensions[kRollbackIndex]->offers;
+    if (rollback.save_slot == nullptr || rollback.load_slot == nullptr) {
+        return BsimSaveResult::kNoRollback;  // an older one
+    }
+    return slot < kSlots ? BsimSaveResult::kDone : BsimSaveResult::kNoSlot;
+}
+
+auto PlaceOf(uint32_t slot) -> uint32_t { return (static_cast<uint32_t>(g_caller) * kSlots) + slot; }
+
+auto __cdecl SaveSlot(uint32_t slot) -> BsimSaveResult {
+    const BsimSaveResult allowed = SlotAllowed(slot);
+    if (allowed != BsimSaveResult::kDone) {
+        return allowed;
+    }
+    const BsimSaveResult result = g_extensions[kRollbackIndex]->offers.save_slot(PlaceOf(slot));
+    if (result == BsimSaveResult::kDone) {
+        g_extensions[g_caller]->slot_saved.at(slot) = true;
+    }
+    return result;
+}
+
+auto __cdecl LoadSlot(uint32_t slot) -> BsimSaveResult {
+    const BsimSaveResult allowed = SlotAllowed(slot);
+    if (allowed != BsimSaveResult::kDone) {
+        return allowed;
+    }
+    return g_extensions[g_caller]->slot_saved.at(slot) ? g_extensions[kRollbackIndex]->offers.load_slot(PlaceOf(slot))
+                                                       : BsimSaveResult::kNoSave;
+}
+
+// Or a load could go back to before we were online.
+void ForgetSavesOnline() {
+    if (!Online()) {
+        return;
+    }
+    g_match_saved = false;
+    for (const auto& extension : g_extensions) {
+        extension->slot_saved = {};
+    }
+}
+
 BsimCore g_core = {.size = sizeof(BsimCore),
                    .loader_version = kLoaderVersion,
                    .ini_path = nullptr,
@@ -136,6 +186,9 @@ BsimCore g_core = {.size = sizeof(BsimCore),
                    .lobby_size = &LobbySize,
                    .save_match = &SaveMatch,
                    .load_match = &LoadMatch,
+                   .slot_count = kSlots,
+                   .save_slot = &SaveSlot,
+                   .load_slot = &LoadSlot,
 };
 
 // ---- Finding them
@@ -286,6 +339,14 @@ auto ValidChoices(const BsimExtension& offers) -> bool {
                         [&offers](const BsimChoices& choices) -> bool { return ValidNames(choices, offers); }));
 }
 
+auto ValidLists(const BsimExtension& offers) -> bool {
+    return offers.list_count == 0 ||
+           (offers.lists != nullptr && std::all_of(offers.lists, offers.lists + offers.list_count, [](const BsimList& list) -> bool {
+                return IsText(list.label) && list.count != nullptr && list.name != nullptr && list.chosen != nullptr &&
+                       list.choose != nullptr;
+            }));
+}
+
 // Loads the DLL and starts it, or has it ready for `set_active`. Returns what went wrong, or null.
 auto LoadDll(Extension& extension) -> const char* {
     // Or Windows may stop the game with a message box if the DLL needs another one that isn't there.
@@ -311,7 +372,7 @@ auto LoadDll(Extension& extension) -> const char* {
         return "It could not start.";
     }
     if (extension.Anytime() != (extension.offers.set_active != nullptr) || !ValidSettings(extension.offers) ||
-        !ValidChoices(extension.offers)) {
+        !ValidChoices(extension.offers) || !ValidLists(extension.offers)) {
         return "It doesn't offer what it says, so it is left out.";
     }
     // The rollback had its settings here before there were other extensions.
@@ -355,6 +416,9 @@ void SwitchOn(Extension& extension) {
 
 void SwitchOff(Extension& extension) {
     const bool worked = extension.offers.set_active(0) != 0;
+    if (worked) {
+        extension.slot_saved = {};
+    }
     extension.active = !worked;
     extension.failure = worked ? "" : "It could not be switched off. Restart the game to do it.";
     Log("extensions: %s %s", extension.Id().c_str(), worked ? "is switched off" : "COULD NOT BE SWITCHED OFF");
@@ -438,7 +502,9 @@ void __cdecl RunNext() {
         const Extension& extension = *g_extensions[--g_tick.next];
         if (extension.active && extension.offers.around_tick != nullptr) {
             g_may_save = g_may_save && !extension.IsRollback();  // it is in the tick from here on
+            const size_t caller = std::exchange(g_caller, g_tick.next);
             extension.offers.around_tick(g_tick.app, &RunNext);
+            g_caller = caller;
             g_tick.next = here;
             return;
         }
@@ -568,7 +634,7 @@ void RunTickInExtensions(uintptr_t app, void (*game_tick)()) {
         game_tick();
         return;
     }
-    g_match_saved = g_match_saved && !Online();  // or a load could go back to before we were online
+    ForgetSavesOnline();
     DoSwitches();
     g_tick = {.app = app, .game_tick = game_tick, .next = g_extensions.size()};
     g_may_save = true;

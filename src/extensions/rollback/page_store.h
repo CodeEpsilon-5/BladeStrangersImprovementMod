@@ -31,6 +31,8 @@ public:
         fresh.spare_ = std::move(spare_);
         fresh.fine_ = std::move(fine_);
         for (Undo& undo : undo_) { fresh.spare_.push_back(std::move(undo)); }
+        // Extensions can have far more saves than an online round, which would never need all that memory.
+        if (fresh.spare_.size() > kMostSpare) { fresh.spare_.resize(kMostSpare); }
         *this = std::move(fresh);
     }
 
@@ -93,6 +95,28 @@ public:
             undo_.pop_front();
             --saves_;
         }
+    }
+
+    // Drops one save between others: 0 is the oldest, which Trim drops, and the newest one can't go.
+    void Drop(size_t index) {
+        if (index == 0 || index >= undo_.size()) { return; }
+        // Going back over the gap: what changed after the older save, and what else changed after this one.
+        Undo& older = undo_[index - 1];
+        const Undo& dropped = undo_[index];
+        std::vector<bool> there(pages_.size());
+        for (const uint32_t slot : older.slots) { there[slot] = true; }
+        const auto missing =
+            static_cast<size_t>(std::ranges::count_if(dropped.slots, [&](uint32_t slot) -> bool { return !there[slot]; }));
+        older.slots.reserve(older.slots.size() + missing);
+        older.old.reserve(older.old.size() + (missing * kPageSize));
+        for (size_t i = 0; i < dropped.slots.size(); ++i) {
+            if (there[dropped.slots[i]]) { continue; }
+            const uint8_t* old = &dropped.old[i * kPageSize];
+            older.slots.push_back(dropped.slots[i]);
+            older.old.insert(older.old.end(), old, old + kPageSize);
+        }
+        undo_.erase(undo_.begin() + static_cast<ptrdiff_t>(index));
+        --saves_;
     }
 
     // Makes the mirror equal the save `back` saves ago (0 = newest) and forgets newer ones.
@@ -211,6 +235,7 @@ public:
 
 private:
     static constexpr uint32_t kNone = 0xFFFFFFFF, kChunkPages = 256;
+    static constexpr size_t kMostSpare = 16;
     using PageChunk = std::array<uint8_t, size_t(kChunkPages) * kPageSize>;
     static constexpr uint32_t kChunks = 64, kChunk = kPageSize / kChunks;  // per page, and the bytes of one
     static constexpr uint32_t kWord = 8, kWords = kChunk / kWord;          // bytes, and per chunk

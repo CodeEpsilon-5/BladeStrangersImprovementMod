@@ -187,18 +187,56 @@ void Tick() {
     reinterpret_cast<void(__fastcall*)(void*, void*)>(Game(addr::kAppTick))(app, nullptr);
 }
 
-// Has trainer.dll save or load at the next tick. The numbers are in test_extension.cpp and BsimSaveResult.
-enum { kSave = 1, kLoad = 2, kSaveAfterTick = 3 };
-int Ask(int request) {
-    HMODULE dll = GetModuleHandleW(L"trainer.dll");
+// Has an extension save or load at the next tick. The numbers are in test_extension.cpp and BsimSaveResult.
+enum { kSave = 1, kLoad = 2, kSaveAfterTick = 3, kSaveSlot = 100, kLoadSlot = 200 };
+enum { kDone, kNoRollback, kOnline, kNoMatch, kNoSave, kNotNow, kNoSlot, kNoRoom };
+int Ask(int request, const wchar_t* extension = L"trainer.dll") {
+    HMODULE dll = GetModuleHandleW(extension);
     reinterpret_cast<void (*)(int)>(reinterpret_cast<void*>(GetProcAddress(dll, "TestAsk")))(request);
     Tick();
     return reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "TestResult")))();
 }
 
+// The slots of two extensions, next to the save that they share.
+void Slots(uint32_t& number, uint32_t& round) {
+    const wchar_t* const other = L"Alpha.dll";
+    const auto save = [&](uint32_t value, int request, const wchar_t* extension = L"trainer.dll") {
+        number = value;
+        return Ask(request, extension) == kDone;
+    };
+    const auto load = [&](uint32_t value, int request, const wchar_t* extension = L"trainer.dll") {
+        number = 99;
+        return Ask(request, extension) == kDone && number == value;
+    };
+    ++round;
+    Tick();
+    CHECK(Ask(kLoadSlot) == kNoSave && Ask(kSaveSlot + 8) == kNoSlot && Ask(kLoadSlot + 8) == kNoSlot);
+    CHECK(save(10, kSaveSlot) && save(11, kSaveSlot + 1) && save(12, kSave) && save(13, kSaveSlot + 7));
+    CHECK(save(14, kSaveSlot + 1, other));
+    CHECK(Ask(kLoadSlot, other) == kNoSave);  // not the slot 0 of trainer.dll
+    // Each one again and again, from the newest to the oldest. A load drops what is newer.
+    for (int i = 0; i < 2; ++i) CHECK(load(14, kLoadSlot + 1, other));
+    for (int i = 0; i < 2; ++i) CHECK(load(13, kLoadSlot + 7));
+    CHECK(Ask(kLoadSlot + 1, other) == kNoSave);
+    CHECK(load(12, kLoad, other) && load(11, kLoadSlot + 1) && Ask(kLoad) == kNoSave && Ask(kLoadSlot + 7) == kNoSave);
+    CHECK(load(10, kLoadSlot) && Ask(kLoadSlot + 1) == kNoSave);
+    // Overwritten: in the middle, the oldest and the newest. The others stay.
+    CHECK(save(20, kSaveSlot + 1) && save(21, kSaveSlot + 2) && save(22, kSaveSlot + 3));
+    CHECK(save(23, kSaveSlot + 1) && save(24, kSaveSlot) && save(25, kSaveSlot) && save(26, kSaveSlot + 2));
+    CHECK(load(26, kLoadSlot + 2) && load(25, kLoadSlot) && load(23, kLoadSlot + 1) && load(22, kLoadSlot + 3));
+    CHECK(Ask(kLoadSlot + 1) == kNoSave);
+    // One old slot, and many saves in the others after it.
+    for (uint32_t i = 0; i < 200; ++i) CHECK(save(1000 + i, kSaveSlot + 4 + int(i % 4)));
+    CHECK(load(1199, kLoadSlot + 7) && load(1197, kLoadSlot + 5) && load(22, kLoadSlot + 3));
+    CHECK(save(30, kSaveSlot, other) && save(31, kSave));
+    ++round;
+    Tick();
+    CHECK(Ask(kLoadSlot + 3) == kNoSave && Ask(kLoadSlot, other) == kNoSave && Ask(kLoad) == kNoSave);
+    CHECK(save(32, kSaveSlot + 3) && load(32, kLoadSlot + 3));
+}
+
 // Saves and loads a match of the stand-in, which is only a number in the game's global variables.
 void Saving() {
-    enum { kDone, kNoRollback, kOnline, kNoMatch, kNoSave, kNotNow };
     for (const uint32_t lock : {addr::kRefCountLock, addr::kSoundDataLock})
         InitializeCriticalSection(&At<CRITICAL_SECTION>(Game(lock)));
     static uint8_t battle[0x8000];
@@ -222,6 +260,7 @@ void Saving() {
     Tick();
     CHECK(Ask(kLoad) == kNoSave);
     CHECK(Ask(kSave) == kDone && Ask(kLoad) == kDone);
+    Slots(number, At<uint32_t>(uintptr_t(battle) + addr::kBattleRound));
 }
 
 // The window as the next tick leaves it.
@@ -341,6 +380,32 @@ void Display(HWND window) {
     CHECK(dragged.width < 1000 && PlaceNow() == dragged);
 }
 
+// The lists of trainer.dll, which has no settings. They change while the menu shows them.
+void Lists(HWND window) {
+    HMODULE dll = GetModuleHandleW(L"trainer.dll");
+    const auto fill = reinterpret_cast<void (*)(uint32_t)>(reinterpret_cast<void*>(GetProcAddress(dll, "TestList")));
+    const auto chosen = reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "TestChosen")));
+    const auto named = reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "TestNamed")));
+    Click(window, 380, 66);
+    Picture("many-list-empty.ppm");
+    fill(3);
+    Frames(3);
+    Picture("many-list-short.ppm");
+    CHECK(chosen() == -1);
+    fill(5000);
+    Frames(3);
+    named();
+    Frames(1);
+    const int names = named();
+    CHECK(names > 10 && names < 60);  // only what shows, in both lists
+    Click(window, 200, 160);
+    CHECK(chosen() == 3);
+    Picture("many-list-long.ppm");
+    fill(1);  // the chosen one is gone
+    Frames(3);
+    Picture("many-list-gone.ppm");
+}
+
 // Clicks the switches of Alpha.dll, which can be switched at any time, and beta.dll, which needs a restart.
 void Switching(HWND window, const char*(__cdecl* entry)(const char*), const std::string& plain) {
     constexpr int kX = 54, kAlpha = 200, kBeta = 252;
@@ -375,10 +440,11 @@ void Switching(HWND window, const char*(__cdecl* entry)(const char*), const std:
     // Offline again: trainer.dll comes back, but the save is from before the lobby.
     reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"steam_api.dll"), "TestLeaveLobby")))();
     Frames(80);
-    CHECK(Ask(kLoad) == 4 && Device(addr::kUpdateDevice) == 1005);
+    CHECK(Ask(kLoad) == kNoSave && Ask(kLoadSlot + 3) == kNoSave && Device(addr::kUpdateDevice) == 1005);
     CHECK(Ask(kSave) == 0 && Ask(kLoad) == 0);
     CHECK(Device(addr::kJoystickRefresh) == 5);
     Picture("many-offline.ppm");
+    Lists(window);
 }
 
 // Loads hitbox data with the game's own function, but from memory. What it frees afterwards isn't the game's.
@@ -583,7 +649,7 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
         CHECK(Logged("false_rollback.dll is left out. Only bsim_rollback.dll"));
         CHECK(Logged("long.dll is left out. This DLL isn't 32-bit"));
         CHECK(Logged("other.dll is left out. This DLL isn't an extension"));
-        for (const char* id : {"wrongcount", "wrongkey", "twice"})
+        for (const char* id : {"wrongcount", "wrongkey", "twice", "wronglist"})
             CHECK(Logged((std::string(id) + ": loaded").c_str()) && !Logged((std::string(id) + ": on").c_str()));
         CHECK(!Logged("changes: ") && !Logged("rollback: loaded"));  // no code of theirs ran
     }

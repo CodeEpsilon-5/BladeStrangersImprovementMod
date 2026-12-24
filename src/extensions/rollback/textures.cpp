@@ -5,7 +5,10 @@
 #include <algorithm>
 #include <cstring>
 #include <deque>
+#include <ranges>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "addresses.h"
@@ -192,10 +195,22 @@ auto TexturesInit() -> bool {
 
 void TextureCreated(uint32_t texture_id) { g_content.erase(texture_id); }
 
-void TexturesAfterSave(uint32_t number) {
+void TexturesAfterSave(uint32_t number, uint32_t oldest) {
     g_newest_save = number;
-    // Far more saves than are ever kept.
-    std::erase_if(g_recent, [&](const Recent& recent) { return recent.after_save + kForgetAfter < number; });
+    if (oldest + kForgetAfter >= number) {  // always online
+        std::erase_if(g_recent, [&](const Recent& recent) { return recent.after_save + kForgetAfter < number; });
+        return;
+    }
+    // An extension has kept a save for long. Only the last time that a texture was sent matters to a load.
+    std::unordered_set<uint64_t> seen;
+    std::deque<Recent> newest;
+    for (const Recent& recent : std::views::reverse(g_recent)) {
+        constexpr uint32_t kIdBits = 32;
+        if (recent.after_save >= oldest && seen.insert((uint64_t{recent.texture} << kIdBits) | recent.id).second) {
+            newest.push_front(recent);
+        }
+    }
+    g_recent = std::move(newest);
 }
 
 void TexturesBeforeLoad(uint32_t target) {

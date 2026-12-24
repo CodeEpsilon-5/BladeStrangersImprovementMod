@@ -43,7 +43,7 @@ int main() {
                 mem[at] = uint8_t(rng());
                 dirty.insert((uintptr_t(mem) + at) & ~uintptr_t(kPageSize - 1));
             }
-            size_t what = pick(10);
+            size_t what = pick(11);
             if (what < 6 || model.empty()) {
                 st.Save(dirty_list(true));
                 model.emplace_back(mem, mem + 2 * kPages * kPageSize);
@@ -87,6 +87,13 @@ int main() {
                 bool all = tracked.count(uint32_t(at / kPageSize)) && tracked.count(uint32_t((at + 63) / kPageSize));
                 CHECK(st.Read(uintptr_t(mem) + at, got, 64) == all);
                 if (all) CHECK(std::memcmp(got, &want[at], 64) == 0);
+            } else if (what == 10) {
+                if (model.size() > 2) {  // a save between others
+                    size_t index = 1 + pick(model.size() - 2);
+                    st.Drop(index);
+                    model.erase(model.begin() + ptrdiff_t(index));
+                }
+                CHECK(st.Saves() == model.size());
             } else {
                 // A page that starts to matter only now: no save has to know its older contents.
                 uint32_t p = uint32_t(pick(2 * kPages));

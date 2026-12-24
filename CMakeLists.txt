@@ -64,6 +64,7 @@ add_library(bsrollback SHARED
     src/loader/game_tick.cpp
     src/loader/hook_minhook.cpp
     src/loader/late_messages.cpp
+    src/loader/load_check.cpp
     src/loader/lobby.cpp
     src/loader/log_file.cpp
     src/loader/match_wins.cpp

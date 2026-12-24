@@ -1,10 +1,12 @@
 // Runs both DLLs of the mod in the order the game does, in a stand-in for the game (make_host.py): early
-// start, heaps, ticks, frames with the menu, and a lobby with other players. No game code runs.
+// start, heaps, ticks, frames with the menu, and a lobby with other players. Of the game's code, only the loading of
+// hitboxes runs, in the case "loading".
 // The case is in the environment variable CASE; loader_test.sh sets up the files for it.
 #include <windows.h>
 
 #include <GL/gl.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -225,11 +227,138 @@ void Switching(HWND window, const char*(__cdecl* entry)(const char*), const std:
     Picture("many-offline.ppm");
 }
 
+// Loads hitbox data with the game's own function, but from memory. What it frees afterwards isn't the game's.
+bool g_archive_read = false;
+char __fastcall ArchiveDone(void*, void*) { return g_archive_read; }
+void* __fastcall Allocate(void*, void*, uint32_t size, uint32_t) { return calloc(1, size); }
+void** __fastcall ForgetPart(void** part, void*, int) {
+    *part = nullptr;
+    return part;
+}
+
+struct Loader {
+    alignas(4) uint8_t bytes[addr::kBoxLoaderSize] = {};
+    template <class T>
+    T& Field(uint32_t offset) { return At<T>(uintptr_t(bytes) + offset); }
+    bool Done(uint32_t* error) {
+        return reinterpret_cast<bool(__fastcall*)(void*, void*, uint32_t*)>(Game(addr::kBoxLoaderDone))(bytes, nullptr, error);
+    }
+};
+
+// Hitbox data with one animation, one track and one box.
+std::string Boxes() {
+    std::string data(0x60, '\0');
+    auto put = [&data](size_t at, uint32_t value) { memcpy(&data[at], &value, sizeof(value)); };
+    memcpy(&data[0], "RBOX", 4);
+    put(0x08, uint32_t(data.size()));
+    put(0x0C, 0x30);
+    put(0x18, 1 << 16);
+    put(0x1C, 1);
+    put(0x20, 0x38);
+    put(0x24, 0x44);
+    put(0x28, 0x50);
+    put(0x30, 1);
+    put(0x38, 0x3C);
+    put(0x3C, 1 << 16);
+    put(0x44, 0x48);
+    put(0x48, 1 << 16);
+    put(0x50, 0x54);
+    put(0x54, 7);
+    return data;
+}
+
+void Load(Loader& loader, const wchar_t* name, std::string data, uint32_t error) {
+    static void* functions[8] = {};
+    functions[7] = reinterpret_cast<void*>(&ArchiveDone);
+    // The state of the read: a virtual function that says whether it is done, a lock, and its error.
+    constexpr uint32_t kLock = 0x30, kError = 0x70;
+    alignas(4) uint8_t read[0x80] = {};
+    At<void**>(uintptr_t(read)) = functions;
+    InitializeCriticalSection(&At<CRITICAL_SECTION>(uintptr_t(read) + kLock));
+    At<uint32_t>(uintptr_t(read) + kError) = error;
+    uint32_t part[5] = {0, 0, 0, uint32_t(data.size()), uint32_t(uintptr_t(data.data()))};
+    loader.Field<uint32_t>(0) = uint32_t(Game(addr::kBoxLoaderVtable));
+    loader.Field<uint8_t>(addr::kBoxLoaderFromArchive) = 1;
+    loader.Field<uint32_t>(addr::kBoxLoaderArchiveRead) = uint32_t(uintptr_t(read));
+    loader.Field<uint32_t>(0x30) = uint32_t(uintptr_t(part));
+    loader.Field<uint32_t>(addr::kBoxLoaderError) = 0;
+    // MSVC's std::wstring: up to 7 letters are in the object, and more are somewhere else.
+    const uint32_t length = uint32_t(wcslen(name));
+    if (length < 8) memcpy(&loader.Field<wchar_t>(addr::kBoxLoaderName), name, (length + 1) * sizeof(wchar_t));
+    else loader.Field<const wchar_t*>(addr::kBoxLoaderName) = name;
+    loader.Field<uint32_t>(addr::kBoxLoaderName + 0x10) = length;
+    loader.Field<uint32_t>(addr::kBoxLoaderName + addr::kStringCapacity) = length < 8 ? 7 : length;
+
+    uint32_t result = 99;
+    g_archive_read = false;
+    CHECK(!loader.Done(&result));
+    g_archive_read = true;
+    CHECK(loader.Done(&result) && result == error);
+    CHECK(loader.Done(nullptr));  // the game keeps asking, but it is logged once
+    CHECK(memcmp(loader.Field<void*>(addr::kBoxLoaderData), data.data(), data.size()) == 0);
+}
+
+int Count(const char* what) {
+    const std::string log = ReadAll("bsrollback.log");
+    int count = 0;
+    for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) ++count;
+    return count;
+}
+
+// Ends with a crash, for the lines about it in the log. loader_test.sh looks for those.
+void Loading() {
+    constexpr uint32_t kPartLock = 0x61DFD0, kAllocator = 0x5F3718;
+    constexpr uint32_t kForgetPart = 0x08CAB0;
+    InitializeCriticalSection(&At<CRITICAL_SECTION>(Game(kPartLock)));
+    static void* functions[2] = {nullptr, reinterpret_cast<void*>(&Allocate)};
+    static void* allocator = functions;
+    static struct { uint32_t ready; void* heaps[4]; } allocators = {1, {&allocator}};
+    At<void*>(Game(kAllocator)) = &allocators;
+    Jump(kForgetPart, reinterpret_cast<void*>(&ForgetPart));
+
+    static Loader good, damaged, changed, reused;
+    std::string cut = Boxes();
+    std::fill(cut.begin() + 0x38, cut.end(), '\0');
+    Load(good, L"d:\\chara/good_fighter.rbox", Boxes(), 0);
+    Load(damaged, L"cut.rbox", cut, 7);
+    Load(changed, L"c.rbox", Boxes(), 0);
+    Load(reused, L"first.rbox", Boxes(), 0);
+    Load(reused, L"second.rbox", Boxes(), 0);
+    CHECK(Count("loading: good_fighter.rbox: complete, checksum ") == 1);
+    CHECK(Count("loading: c.rbox: complete, checksum ") == 1);
+    CHECK(Count("loading: cut.rbox: DAMAGED: an animation is damaged (animation 0); 96 bytes, empty from 0x31, checksum ") == 1);
+    CHECK(Count("loading: first.rbox: complete") == 1 && Count("loading: second.rbox: complete") == 1);
+
+    // The game's way to read a file: complete, too short, and not at all.
+    if (FILE* file = fopen("short.dat", "wb")) {
+        fwrite("0123456789", 1, 10, file);
+        fclose(file);
+    }
+    HANDLE file = CreateFileW(L"short.dat", GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    auto read = At<decltype(&ReadFile)>(Game(addr::kIatReadFile));
+    char buffer[100];
+    DWORD got = 0;
+    CHECK(read(file, buffer, 10, &got, nullptr) && got == 10 && !Logged("READ FAILED"));
+    SetFilePointer(file, 4, nullptr, FILE_BEGIN);
+    CHECK(read(file, buffer, 100, &got, nullptr) && got == 6 && memcmp(buffer, "456789", 6) == 0);
+    CHECK(Count("loading: READ FAILED: got 6 of 100 bytes of short.dat, error 0") == 1);
+    CloseHandle(file);
+    CHECK(!read(file, buffer, 100, &got, nullptr) && GetLastError() == ERROR_INVALID_HANDLE);
+    CHECK(Count("loading: READ FAILED: got 0 of 100 bytes of (unknown), error 6") == 1);
+    CHECK(!Logged("CRASH"));
+
+    ++changed.Field<uint8_t*>(addr::kBoxLoaderData)[0x54];
+    good.Field<uint32_t>(0) = 0;  // the game freed it, so the log mustn't have it
+    puts(g_failed ? "  FAILED" : "  now it crashes");
+    if (g_failed) exit(1);
+    At<volatile int>(2) = 0;
+}
+
 }  // namespace
 
 extern "C" __declspec(dllexport) int __cdecl Run() {
     const std::string name = getenv("CASE") ? getenv("CASE") : "normal";
-    const bool rollback = name == "normal" || name == "many" || name == "crashed", many = name == "many";
+    const bool rollback = name == "normal" || name == "many" || name == "crashed" || name == "loading", many = name == "many";
     setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(!GetModuleHandleW(L"bsim_rollback.dll"));  // nothing happens before the first big heap
     Jump(addr::kAppTick, reinterpret_cast<void*>(&GameTick));
@@ -300,6 +429,8 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     CHECK(Logged("heap tracking on") == rollback);
     CHECK(Logged("example: 60 ticks") == many && !Logged("example: 61 ticks"));
     if (many) CHECK(InOrder({"beta: before the first tick", "alpha: before the first tick", "alpha: after the first tick", "beta: after the first tick"}));
+
+    if (name == "loading") Loading();
 
     HWND window = Window();
     if (!window) {

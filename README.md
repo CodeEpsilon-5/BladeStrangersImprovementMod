@@ -99,6 +99,7 @@ writing one, and says what the loader can't do yet.
 | `hud_view.h`, `match_wins.*` | Score, ping and rollback on the screen |
 | `controllers.*`, `joystick_slots.h` | Brings a replugged controller back to life |
 | `late_messages.*` | Prevents a crash of the game when the other player leaves a match just after us |
+| `load_check.*`, `box_data.h` | Log files that the game couldn't read, and incomplete hitbox data |
 | `freeze.*`, `crash.*` | Log why the game stopped responding or crashed |
 | `dll_hash.*` | Logs the SHA-256 of both DLLs, to tell release candidates apart |
 | `hook_minhook.cpp`, `unhook.h` | Hooks functions of the game, and puts them back |

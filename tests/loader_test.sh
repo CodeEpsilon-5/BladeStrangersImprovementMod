@@ -1,10 +1,10 @@
 #!/bin/sh
 # Loads winmm.dll and bsim_rollback.dll the way the game does, under Wine, in a stand-in for the game.
 # Usage: loader_test.sh <decrypted game.exe> <build folder> [output folder]
-# Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off, many extensions
-# at once with files that must be left out, and one that crashes the game while it starts. The pictures of the menu in
-# the output folder are for looking at. Needs mingw-w64, python3, Xvfb and Wine with 32-bit programs
-# and OpenGL.
+# Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off,
+# many extensions at once with files that must be left out, one that crashes the game while it starts, and damaged
+# hitbox data. The pictures of the menu in the output folder are for looking at. Needs mingw-w64, python3, Xvfb and
+# Wine with 32-bit programs and OpenGL.
 set -e
 GAME=$(realpath "$1"); BUILD=$(realpath "$2")
 O=${3:-$(mktemp -d)}; mkdir -p "$O"; O=$(realpath "$O")
@@ -42,12 +42,13 @@ open(sys.argv[2], "wb").write(data)
 END
 PREFIX=${WINEPREFIX:-$O/wine}
 # Without the rest of the environment, because Wine 9 crashes if it is very long.
+# Without Wine's debugger, which can hang after a crash.
 wine_run() {
-    env -i PATH="$PATH" HOME="$HOME" WINEDEBUG=-all WINEDLLOVERRIDES="winmm=n,b;mscoree,mshtml=" \
+    env -i PATH="$PATH" HOME="$HOME" WINEDEBUG=-all WINEDLLOVERRIDES="winmm=n,b;mscoree,mshtml,winedbg.exe=" \
         WINEPREFIX="$PREFIX" CASE="$CASE" timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" wine "$@"
 }
 FAILED=0
-for CASE in normal missing blocked refused broken older newer off many crash crashed; do
+for CASE in normal missing blocked refused broken older newer off many crash crashed loading; do
     D=$O/$CASE
     E=$D/bsim/extensions
     [ "$CASE" != crashed ] || cp -r "$O/crash" "$D"  # the start after the crash
@@ -62,7 +63,7 @@ for CASE in normal missing blocked refused broken older newer off many crash cra
         many) cp "$ROLLBACK" "$O"/dlls/* "$E/" ;;
         crash) cp "$ROLLBACK" "$O/crash.dll" "$E/" ;;
         crashed) ;;
-        blocked) cp "$ROLLBACK" "$E/" ;;
+        blocked|loading) cp "$ROLLBACK" "$E/" ;;
         # A valid extension that Windows can't load: it needs a DLL that isn't there.
         refused) sed 's/KERNEL32\.dll/KERNELXX.dll/' "$ROLLBACK" > "$E/bsim_rollback.dll" ;;
         *) cp "$O/$CASE.dll" "$E/bsim_rollback.dll" ;;
@@ -74,6 +75,20 @@ for CASE in normal missing blocked refused broken older newer off many crash cra
             echo "  FAILED: this should have crashed"; FAILED=1
         else
             echo "  PASS"
+        fi
+        continue
+    fi
+    if [ "$CASE" = loading ]; then
+        # Loads hitboxes, and then crashes. The log says which of them changed since then.
+        (cd "$D" && wine_run game.exe) || true
+        sed '1,/CRASH: access violation (write 0x2)/d' "$D/bsrollback.log" > "$D/after_crash"
+        if grep -q "  cut.rbox at .*: same as when it was loaded" "$D/after_crash" &&
+            grep -q "  c.rbox at .*: CHANGED after it was loaded" "$D/after_crash" &&
+            grep -q "  second.rbox at .*: same as when it was loaded" "$D/after_crash" &&
+            ! grep -q "good_fighter.rbox\|first.rbox" "$D/after_crash"; then
+            echo "  PASS"
+        else
+            echo "  FAILED"; FAILED=1
         fi
         continue
     fi

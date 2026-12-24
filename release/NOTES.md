@@ -19,6 +19,7 @@ New since 0.5.0:
 - The mod now loads every extension in the `bsim\extensions` folder, and can switch them on and off in the menu
 - The rollback is one of them, so `bsim_rollback.dll` is now in that folder too
 - A message when the game starts if the rollback is missing or blocked, for example by an antivirus program
+- `bsrollback.log` names files that the game couldn't read, and fighters whose hitbox data is damaged
 
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 

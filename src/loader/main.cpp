@@ -23,6 +23,7 @@
 #include "game_tick.h"
 #include "iat.h"
 #include "late_messages.h"
+#include "load_check.h"
 #include "loader_version.h"
 #include "menu.h"
 #include "pointer.h"
@@ -171,6 +172,7 @@ void InitOnce(const char* when) {
     if (!RematchInit()) { Log("no rematches after online matches"); }
     FreezeInit(true);
     LateMessagesInit();
+    LoadCheckInit();
 #if BSR_TESTS
     if (IniInt(L"general", L"log_input", 0) != 0) { InputLogInit(); }
 #endif

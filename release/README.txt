@@ -111,6 +111,7 @@ match at almost the same time.
 New since 0.5.0:
 - Extensions besides the rollback, and switching them on and off.
 - A message when the game starts if the rollback is missing or can't be loaded.
+- The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.

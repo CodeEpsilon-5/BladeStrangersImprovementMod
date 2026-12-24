@@ -228,4 +228,16 @@ constexpr uint32_t kFighterGauges = 0x1BDA;        // health, recoverable, maxim
 constexpr uint32_t kBattlePlayerKeys = 0x9988;    // key table for kReadButtons
 constexpr uint32_t kInputPlayersOffset = 0x04;    // input manager: device pointers by that index
 
+// Loading files. The only place that reads one is 0x724620, on a thread of its own.
+constexpr uint32_t kIatReadFile = 0x44E1AC;
+// HIMEKAKU_RRboxLoader: loads the hitboxes of a fighter. thiscall(loader, error or null) -> whether it is done, also
+// after an error. The game goes on either way, and then uses whatever is there.
+constexpr uint32_t kBoxLoaderDone = 0x08D220;
+constexpr uint32_t kBoxLoaderVtable = 0x53EDB4;
+constexpr uint32_t kBoxLoaderFromArchive = 0x0C;  // byte: which of the two reads below it uses
+constexpr uint32_t kBoxLoaderName = 0x10;         // std::wstring
+constexpr uint32_t kBoxLoaderFileRead = 0x28, kBoxLoaderArchiveRead = 0x2C;  // 0 once it is done
+constexpr uint32_t kBoxLoaderData = 0x34, kBoxLoaderError = 0x3C, kBoxLoaderSize = 0x40;
+constexpr uint32_t kStringCapacity = 0x14;  // MSVC's std::basic_string
+
 }  // namespace bsr::addr

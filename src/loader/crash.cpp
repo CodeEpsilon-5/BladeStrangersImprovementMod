@@ -10,6 +10,7 @@
 #include "addresses.h"
 #include "extensions.h"
 #include "import.h"
+#include "load_check.h"
 #include "log.h"
 #include "pointer.h"
 #include "rtti.h"
@@ -123,6 +124,7 @@ auto CALLBACK Handler(EXCEPTION_POINTERS* exception) -> LONG {
     if (ctx->Edi != ctx->Esi) { DescribeSavedMemory("edi", ctx->Edi); }
     if (ctx->Ecx != ctx->Esi && ctx->Ecx != ctx->Edi) { DescribeSavedMemory("ecx", ctx->Ecx); }
     if (ctx->Ebx != ctx->Esi && ctx->Ebx != ctx->Edi && ctx->Ebx != ctx->Ecx) { DescribeSavedMemory("ebx", ctx->Ebx); }
+    LoadCheckLogCrash();
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

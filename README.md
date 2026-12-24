@@ -81,6 +81,7 @@ The source is sorted by the DLL it goes into:
 | `src/loader/` | `winmm.dll`: loads the mod, and everything that also works without rollback |
 | `src/extensions/rollback/` | `bsim_rollback.dll`: the rollback netcode |
 | `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver. Not in the releases yet |
+| `src/extensions/training/` | `bsim_training.dll`: hitboxes, a frame meter and more for training mode. Not in the releases yet |
 | `src/shared/` | What more than one DLL uses. Each has its own copy of it |
 
 A new extension gets its own folder in `src/extensions/`. [docs/extensions.md](docs/extensions.md) is the guide for
@@ -131,6 +132,16 @@ writing one, and says what the loader can't do yet.
 | `driver_questions.*` | Stands between the game and the graphics driver, and answers repeated questions itself |
 | `driver_answers.h` | Remembers the answers, and when they stop being right |
 
+**`src/extensions/training/`**
+
+| File | What |
+|---|---|
+| `training_main.cpp` | Entry of `bsim_training.dll`, its settings, saving, loading and pausing |
+| `boxes.*`, `fighters.*` | The hitboxes that the game compares, and the fighters |
+| `frame_meter.h` | Counts frames: startup, active, recovery, advantage |
+| `overlay.*`, `canvas.*` | Draws both over the finished frame, with Dear ImGui and in the menu's font |
+| `devices.*`, `keys.*` | The game's buttons during a save, a load and a pause, and the keys of the tools |
+
 **`src/shared/`**
 
 | File | What |
@@ -150,6 +161,7 @@ writing one, and says what the loader can't do yet.
 | `release/` | What players get, and the script that makes the release files |
 | `docs/extensions.md` | How to write an extension |
 | `docs/performance.md` | How fast the mod should be, down to the game's minimum system requirements, and what we measured |
+| `docs/training.md` | What the training extension shows, and how it knows |
 | `docs/rematch.md` | How the rematch and the score work |
 | `cheat-table/` | A Cheat Engine table for modders, and the script that makes it |
 | `LICENSES.txt` | Licenses of the libraries in the DLLs; goes into every download |

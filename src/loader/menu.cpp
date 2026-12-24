@@ -293,18 +293,20 @@ void Checkbox(const char* label, std::atomic<bool>& value) {
 }
 
 // A setting that is a list of names.
-void ExtensionList(SettingPlace place, const BsimSetting& setting, const char* const* names) {
-    const int now = ExtensionSetting(place);
-    if (!ImGui::BeginCombo(setting.label, names[now - setting.lowest], ImGuiComboFlags_HeightLargest)) {
+void ExtensionList(SettingPlace place, const BsimSetting& setting, const BsimChoices& choices) {
+    // Unsigned, because the numbers may go up to the largest int.
+    const auto lowest = static_cast<uint32_t>(setting.lowest);
+    const uint32_t now = static_cast<uint32_t>(ExtensionSetting(place)) - lowest;
+    if (!ImGui::BeginCombo(setting.label, choices.names[now], ImGuiComboFlags_HeightLargest)) {
         return;
     }
-    for (int value = setting.lowest; value <= setting.highest; ++value) {
-        ImGui::PushID(value);  // two may have the same name
-        if (ImGui::Selectable(names[value - setting.lowest], value == now) && value != now) {
-            ChangeExtensionSetting(place, value);
+    for (uint32_t i = 0; i < choices.name_count; ++i) {
+        ImGui::PushID(static_cast<int>(i));  // two may have the same name
+        if (ImGui::Selectable(choices.names[i], i == now) && i != now) {
+            ChangeExtensionSetting(place, static_cast<int32_t>(lowest + i));
             SaveExtensionSettings(place.extension);
         }
-        if (value == now) {
+        if (i == now) {
             ImGui::SetItemDefaultFocus();
         }
         ImGui::PopID();
@@ -318,9 +320,9 @@ void ExtensionSettings(uint32_t extension) {
     for (uint32_t i = 0; i < offers->setting_count; ++i) {
         const BsimSetting& setting = offers->settings[i];
         int value = ExtensionSetting({.extension = extension, .setting = i});
-        const char* const* names = ExtensionSettingNames({.extension = extension, .setting = i});
-        if (names != nullptr) {
-            ExtensionList({.extension = extension, .setting = i}, setting, names);
+        const BsimChoices* choices = ExtensionSettingChoices({.extension = extension, .setting = i});
+        if (choices != nullptr) {
+            ExtensionList({.extension = extension, .setting = i}, setting, *choices);
         } else if (setting.format != nullptr) {
             if (ImGui::SliderInt(setting.label, &value, setting.lowest, setting.highest, setting.format, ImGuiSliderFlags_AlwaysClamp)) {
                 ChangeExtensionSetting({.extension = extension, .setting = i}, value);
@@ -713,6 +715,7 @@ void SetScale(float height) {
     style.ItemSpacing = kItemSpacing;
     style.CellPadding = kCellPadding;
     style.Colors[ImGuiCol_WindowBg].w = kWindowAlpha;
+    style.Colors[ImGuiCol_PopupBg].w = 1;  // or the settings under an open list show between its names
     style.ScaleAllSizes(scale);
     style.FontScaleMain = scale;
     style.MouseCursorScale = std::max(scale, 1.0F);  // ScaleAllSizes rounds it down to 0

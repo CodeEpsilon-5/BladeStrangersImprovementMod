@@ -539,12 +539,12 @@ auto ActiveDeclarations() -> std::vector<BsimDeclaration> {
 
 auto ExtensionSetting(SettingPlace place) -> int32_t { return g_extensions[place.extension]->values[place.setting]; }
 
-auto ExtensionSettingNames(SettingPlace place) -> const char* const* {
+auto ExtensionSettingChoices(SettingPlace place) -> const BsimChoices* {
     const BsimExtension& offers = g_extensions[place.extension]->offers;
     const std::string_view key = offers.settings[place.setting].key;
     for (uint32_t i = 0; i < offers.choice_count; ++i) {
         if (key == offers.choices[i].key) {
-            return offers.choices[i].names;
+            return &offers.choices[i];
         }
     }
     return nullptr;

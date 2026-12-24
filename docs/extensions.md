@@ -246,8 +246,12 @@ menu and saves them.
 - `key` is what players have in their ini, so don't rename it later.
 - The settings are in the section `[extension.<id>]` of the ini. The rollback keeps its older section, `[netplay]`.
 
-Settings are whole numbers. Keep all text to plain ASCII, because the ini and the menu don't have more. An extension can
-keep anything else in its own section of the file at `ini_path`, but then has to read and write it itself.
+Settings are whole numbers. Keep keys to plain ASCII, because the ini doesn't have more. Text for the menu is UTF-8, but
+whether a letter shows depends on the player's fonts, so ASCII is the safe choice there too. An extension can keep
+anything else in its own section of the file at `ini_path`, but then has to read and write it itself.
+
+The section `[extensions]` has the switches: 1 is on, 0 is off, and 2 stays behind if the game crashed while the
+extension was starting.
 
 ### Lists of names
 
@@ -269,9 +273,6 @@ constexpr auto kChoices = std::to_array<BsimChoices>({
 - The ini has the number, not the name. So don't change later what a number means. If the list depends on the PC, like
   its monitors, the same number can mean something else the next time, so be ready for one that doesn't fit.
 - Older versions of `winmm.dll` ignore `choices`. Set `format` too, like `"%d"`, and they show a slider.
-
-The section `[extensions]` has the switches: 1 is on, 0 is off, and 2 stays behind if the game crashed while the
-extension was starting.
 
 ## Ticks
 

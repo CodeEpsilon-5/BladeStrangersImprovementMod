@@ -3,8 +3,10 @@
 # Usage: loader_test.sh <decrypted game.exe> <build folder> [output folder]
 # Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off,
 # many extensions at once with files that must be left out, one that crashes the game while it starts, and damaged
-# hitbox data, and the display settings. The pictures of the menu in the output folder are for looking at. Needs mingw-w64, python3, Xvfb and
-# Wine with 32-bit programs and OpenGL.
+# hitbox data, and the display settings. The pictures of the menu in the output folder are for looking at.
+# The build needs -DBSR_TESTS=OFF: test builds have one more tab, which moves what the test clicks on, and their probes
+# can take a function that one of the test's extensions hooks.
+# Needs mingw-w64, python3, Xvfb and Wine with 32-bit programs and OpenGL.
 set -e
 GAME=$(realpath "$1"); BUILD=$(realpath "$2")
 O=${3:-$(mktemp -d)}; mkdir -p "$O"; O=$(realpath "$O")

@@ -25,10 +25,11 @@ New since 0.4.8:
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 
 **This is an early version.** It was played online between a Steam Deck and a Linux PC: three matches (seven rounds)
-with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash during them. The Steam Deck
-drew about 41 frames per second instead of 60, and the cause isn't known yet. This version hasn't been played on Windows
-yet, where 0.4.8 was the last version played. Slower PCs may stutter during rollbacks. AMD graphics on Windows, a ping
-of much more than 100 ms and ranked are untested. Expect problems, and see README.txt for how to report them.
+with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The Steam Deck drew about
+41 frames per second instead of 60. The game is slow there without the mod too, with about 45 in training mode. This
+version hasn't been played on Windows yet, where 0.4.8 was the last version played. Slower PCs may stutter during
+rollbacks. AMD graphics on Windows, a ping of much more than 100 ms and ranked are untested. Expect problems, and see
+README.txt for how to report them.
 
 **Known issues,** both seen once:
 

@@ -78,7 +78,8 @@ So far:
   Windows, and it hasn't been measured again.
 - On the Steam Deck, all ticks stayed far under 16.7 ms. It only had 16 rollbacks in seven rounds though, so it still
   needs a match with a higher ping. It drew about 41 frames per second instead of 60, with a power limit of 8 W and also
-  with 15 W. We don't know the cause yet.
+  with 15 W. The mod isn't the main cause: training mode runs at about 45 there, both with and without the mod, and
+  V-Sync makes no difference. Why the game is that slow there isn't known.
 - 0.5.0 hasn't been measured on Windows.
 
 ## How to measure

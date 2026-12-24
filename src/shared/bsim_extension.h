@@ -92,6 +92,13 @@ struct BsimSetting {
     void(__cdecl* set)(int32_t value);
 };
 
+// Names for the numbers of a setting. The menu then shows a list of them instead of a slider.
+struct BsimChoices {
+    const char* key;           // of the setting
+    const char* const* names;  // UTF-8, one for each number from `lowest` to `highest`
+    uint32_t name_count;       // highest - lowest + 1, or winmm.dll leaves the extension out
+};
+
 // What came of saving or loading the match.
 enum class BsimSaveResult : uint8_t {
     kDone,
@@ -153,6 +160,10 @@ struct BsimExtension {
     // Only for the rollback: what BsimCore's functions of the same names do, after winmm.dll's own checks.
     BsimSaveResult(__cdecl* save_match)();
     BsimSaveResult(__cdecl* load_match)();
+
+    // Since winmm.dll 0.6.1. An older one shows a slider if the setting has a `format`, and a checkbox if not.
+    const BsimChoices* choices;
+    uint32_t choice_count;
 };
 
 using BsimLoadFunction = const BsimExtension*(__cdecl*)(const BsimCore* core);

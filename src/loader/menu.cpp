@@ -292,13 +292,38 @@ void Checkbox(const char* label, std::atomic<bool>& value) {
     SettingsSave();
 }
 
+// A setting that is a list of names.
+void ExtensionList(SettingPlace place, const BsimSetting& setting, const BsimChoices& choices) {
+    // Unsigned, because the numbers may go up to the largest int.
+    const auto lowest = static_cast<uint32_t>(setting.lowest);
+    const uint32_t now = static_cast<uint32_t>(ExtensionSetting(place)) - lowest;
+    if (!ImGui::BeginCombo(setting.label, choices.names[now], ImGuiComboFlags_HeightLargest)) {
+        return;
+    }
+    for (uint32_t i = 0; i < choices.name_count; ++i) {
+        ImGui::PushID(static_cast<int>(i));  // two may have the same name
+        if (ImGui::Selectable(choices.names[i], i == now) && i != now) {
+            ChangeExtensionSetting(place, static_cast<int32_t>(lowest + i));
+            SaveExtensionSettings(place.extension);
+        }
+        if (i == now) {
+            ImGui::SetItemDefaultFocus();
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndCombo();
+}
+
 // The settings of an extension, in the order of its list.
 void ExtensionSettings(uint32_t extension) {
     const BsimExtension* offers = ActiveExtension(extension);
     for (uint32_t i = 0; i < offers->setting_count; ++i) {
         const BsimSetting& setting = offers->settings[i];
         int value = ExtensionSetting({.extension = extension, .setting = i});
-        if (setting.format != nullptr) {
+        const BsimChoices* choices = ExtensionSettingChoices({.extension = extension, .setting = i});
+        if (choices != nullptr) {
+            ExtensionList({.extension = extension, .setting = i}, setting, *choices);
+        } else if (setting.format != nullptr) {
             if (ImGui::SliderInt(setting.label, &value, setting.lowest, setting.highest, setting.format, ImGuiSliderFlags_AlwaysClamp)) {
                 ChangeExtensionSetting({.extension = extension, .setting = i}, value);
             }
@@ -690,6 +715,7 @@ void SetScale(float height) {
     style.ItemSpacing = kItemSpacing;
     style.CellPadding = kCellPadding;
     style.Colors[ImGuiCol_WindowBg].w = kWindowAlpha;
+    style.Colors[ImGuiCol_PopupBg].w = 1;  // or the settings under an open list show between its names
     style.ScaleAllSizes(scale);
     style.FontScaleMain = scale;
     style.MouseCursorScale = std::max(scale, 1.0F);  // ScaleAllSizes rounds it down to 0

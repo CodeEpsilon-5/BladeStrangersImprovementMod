@@ -39,6 +39,8 @@ struct SettingPlace {
     uint32_t setting;
 };
 auto ExtensionSetting(SettingPlace place) -> int32_t;
+// The names for its numbers, or null if it is a checkbox or a slider.
+auto ExtensionSettingChoices(SettingPlace place) -> const BsimChoices*;
 void ChangeExtensionSetting(SettingPlace place, int32_t value);
 void SaveExtensionSettings(uint32_t extension);
 

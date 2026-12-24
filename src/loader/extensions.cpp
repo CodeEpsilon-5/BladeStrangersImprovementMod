@@ -262,6 +262,30 @@ auto ValidSettings(const BsimExtension& offers) -> bool {
            });
 }
 
+// Whether the names fit the one setting that they are for.
+auto ValidNames(const BsimChoices& choices, const BsimExtension& offers) -> bool {
+    if (!IsText(choices.key) || choices.names == nullptr) {
+        return false;
+    }
+    const std::string_view key = choices.key;
+    const auto same_key = std::count_if(offers.choices, offers.choices + offers.choice_count, [key](const BsimChoices& one) -> bool {
+        return IsText(one.key) && key == one.key;
+    });
+    const BsimSetting* const end = offers.settings + offers.setting_count;
+    const BsimSetting* const setting =
+        std::find_if(offers.settings, end, [key](const BsimSetting& one) -> bool { return key == one.key; });
+    return same_key == 1 && setting != end &&
+           int64_t{choices.name_count} == int64_t{setting->highest} - setting->lowest + 1 &&
+           std::all_of(choices.names, choices.names + choices.name_count, &IsText);
+}
+
+auto ValidChoices(const BsimExtension& offers) -> bool {
+    return offers.choice_count == 0 ||
+           (offers.choices != nullptr &&
+            std::all_of(offers.choices, offers.choices + offers.choice_count,
+                        [&offers](const BsimChoices& choices) -> bool { return ValidNames(choices, offers); }));
+}
+
 // Loads the DLL and starts it, or has it ready for `set_active`. Returns what went wrong, or null.
 auto LoadDll(Extension& extension) -> const char* {
     // Or Windows may stop the game with a message box if the DLL needs another one that isn't there.
@@ -286,7 +310,8 @@ auto LoadDll(Extension& extension) -> const char* {
     if (extension.offers.working == 0) {
         return "It could not start.";
     }
-    if (extension.Anytime() != (extension.offers.set_active != nullptr) || !ValidSettings(extension.offers)) {
+    if (extension.Anytime() != (extension.offers.set_active != nullptr) || !ValidSettings(extension.offers) ||
+        !ValidChoices(extension.offers)) {
         return "It doesn't offer what it says, so it is left out.";
     }
     // The rollback had its settings here before there were other extensions.
@@ -513,6 +538,17 @@ auto ActiveDeclarations() -> std::vector<BsimDeclaration> {
 }
 
 auto ExtensionSetting(SettingPlace place) -> int32_t { return g_extensions[place.extension]->values[place.setting]; }
+
+auto ExtensionSettingChoices(SettingPlace place) -> const BsimChoices* {
+    const BsimExtension& offers = g_extensions[place.extension]->offers;
+    const std::string_view key = offers.settings[place.setting].key;
+    for (uint32_t i = 0; i < offers.choice_count; ++i) {
+        if (key == offers.choices[i].key) {
+            return &offers.choices[i];
+        }
+    }
+    return nullptr;
+}
 
 void ChangeExtensionSetting(SettingPlace place, int32_t value) {
     Extension& changed = *g_extensions[place.extension];

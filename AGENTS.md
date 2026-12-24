@@ -1,8 +1,9 @@
 # Instructions for coding agents
 
-BSIM is a `winmm.dll`, and an extension that it loads, `bsim/extensions/bsim_rollback.dll`. It adds rollback netcode and other
-improvements to Blade Strangers, a 32-bit Windows game that we have no source for. [README.md](README.md) has the source
-layout, the build steps for each system and how to contribute. This file has what is easy to get wrong.
+BSIM is a `winmm.dll`, and extensions that it loads from `bsim/extensions/`, such as `bsim_rollback.dll`. It adds rollback
+netcode and other improvements to Blade Strangers, a 32-bit Windows game that we have no source for.
+[README.md](README.md) has the source layout, the build steps for each system and how to contribute. This file has what
+is easy to get wrong.
 
 ## Rules
 
@@ -49,6 +50,7 @@ for name in box_data copy_around driver_answers extension_file frame_meter frame
 done
 g++ -m32 -std=c++20 $FOLDERS tests/shared_state_test.cpp src/extensions/rollback/shared_state.cpp -o /tmp/bsim_test &&
     /tmp/bsim_test
+g++ -std=c++20 -Isrc/extensions/display tests/window_place_test.cpp -o /tmp/bsim_test && /tmp/bsim_test
 tests/extension_guide_test.sh  # the example in docs/extensions.md still compiles; needs mingw-w64
 ```
 
@@ -88,17 +90,20 @@ difference between the two is a desync.
 
 ## Compatibility between versions
 
-There are five numbers. Raise only the ones that a change needs:
+There are eight numbers. Raise only the ones that a change needs:
 
 | Number | Where | Raise it when |
 |---|---|---|
 | `kLoaderVersion` | `src/loader/loader_version.h` | a release changes `winmm.dll` |
 | `kRollbackVersion` | `src/extensions/rollback/rollback_version.h` | a release changes `bsim_rollback.dll` |
+| `kDisplayVersion` | `src/extensions/display/display_version.h` | a release changes `bsim_display.dll` |
+| `kDrawingVersion` | `src/extensions/drawing/drawing_version.h` | a release changes `bsim_drawing.dll` |
+| `kTrainingVersion` | `src/extensions/training/training_version.h` | a release changes `bsim_training.dll` |
 | `kBsimInterface` | `src/shared/bsim_extension.h` | extensions have to be changed or built again. New fields at the end of `BsimDeclaration`, `BsimCore` or `BsimExtension` don't need it |
 | `kProtocol` | `src/extensions/rollback/rollback_version.h` | two players can't use rollback together any more |
 | `kRematchProtocol` | `src/loader/loader_version.h` | the messages about rematches change |
 
-A change to the compiler, the build options or a file in `BOTH_SOURCES` changes both DLLs, so raise both versions. The
+A change to the compiler, the build options or a file in `BOTH_SOURCES` changes all DLLs, so raise all their versions. The
 release workflow stops if a DLL changed but kept its version.
 
 Two players can only use rollback together if `kProtocol` is the same for both. Raise it whenever the network messages

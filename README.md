@@ -59,14 +59,20 @@ but not an identical file.
 
 ## Versions
 
-The mod is two DLLs, and each has its own version:
+The mod is `winmm.dll` and its extensions, and each has its own version:
 
 - **`winmm.dll`** loads the mod and has everything that also works without rollback. Its version is in
   `src/loader/loader_version.h`.
 - **`bsim/extensions/bsim_rollback.dll`** is the rollback netcode, as an extension. Its version is in
   `src/extensions/rollback/rollback_version.h`. Other extensions go into the same folder.
+- **`bsim/extensions/bsim_display.dll`** has settings for the window: its size, its frame and its monitor. Its version is
+  in `src/extensions/display/display_version.h`. It is new, and not part of the releases yet.
+- **`bsim/extensions/bsim_drawing.dll`** makes the game wait less for the graphics driver. Its version is in
+  `src/extensions/drawing/drawing_version.h`. It isn't part of the releases yet either.
+- **`bsim/extensions/bsim_training.dll`** has tools for training mode, such as hitboxes. Its version is in
+  `src/extensions/training/training_version.h`. It isn't part of the releases yet either.
 
-A release has both, and its tag names both, winmm.dll first: `v0.5.0+v0.5.0`. If only one of them changed, the other is
+A release has the first two, and its tag names both, winmm.dll first: `v0.5.0+v0.5.0`. If only one of them changed, the other is
 the same file as before. `src/shared/bsim_extension.h` is the link between them. It has a version of its own, and any
 two DLLs with the same one work together. If they don't, or the rollback is missing, the game runs without rollback and
 the menu says why. If the rollback is missing or Windows can't load it, for example because of an antivirus program, a
@@ -80,6 +86,7 @@ The source is sorted by the DLL it goes into:
 |---|---|
 | `src/loader/` | `winmm.dll`: loads the mod, and everything that also works without rollback |
 | `src/extensions/rollback/` | `bsim_rollback.dll`: the rollback netcode |
+| `src/extensions/display/` | `bsim_display.dll`: size, frame and monitor of the game's window |
 | `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver. Not in the releases yet |
 | `src/extensions/training/` | `bsim_training.dll`: hitboxes, a frame meter and more for training mode. Not in the releases yet |
 | `src/shared/` | What more than one DLL uses. Each has its own copy of it |
@@ -123,6 +130,13 @@ writing one, and says what the loader can't do yet.
 | `inputs.*`, `buttons.*`, `fight.*` | The inputs of a tick, and the parts of the fight that the tests compare |
 | `spectators.*` | Lets the game send a round with rollback to spectators |
 | `stress.*`, `synctest.*`, `netplay.*` | Test builds: offline tests of saving, loading and replaying |
+
+**`src/extensions/display/`**
+
+| File | What |
+|---|---|
+| `display_main.cpp` | All of `bsim_display.dll`: its settings, and moving the window between two ticks |
+| `window_place.h` | Works out where the window goes |
 
 **`src/extensions/drawing/`**
 
@@ -202,8 +216,8 @@ It should also build with the 32-bit GCC of [MSYS2](https://www.msys2.org) on Wi
 [build.yml](.github/workflows/build.yml) does that on every push, so its latest run shows whether it works. A mod built
 that way hasn't been tried in the game.
 
-Output: `build/winmm.dll` and `build/bsim/extensions/bsim_rollback.dll`. Copy `winmm.dll` and the `bsim` folder with the other DLL
-next to `game.exe`. On Proton, set the launch
+Output: `build/winmm.dll`, and `bsim_rollback.dll` and `bsim_display.dll` in `build/bsim/extensions/`. Copy `winmm.dll`
+and the `bsim` folder with the other DLLs next to `game.exe`. On Proton, set the launch
 option `WINEDLLOVERRIDES="winmm=n,b" %command%`.
 
 A normal build has test keys (F3 to F9, listed in the menu's Tests tab), probes and slow self-checks.

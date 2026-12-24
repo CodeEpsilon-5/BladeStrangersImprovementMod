@@ -235,6 +235,10 @@ constexpr uint32_t kRoundFlags = 0x50, kRoundBeingRead = 2;
 // GameApp: the running fight, and whether menus are open over it.
 constexpr uint32_t kGameAppPtr = 0x5F0860;
 constexpr uint32_t kAppMenusOpen = 0x9E0, kAppBattle = 0x9E4;
+// The game's window has a frame and, inside it, a second window that it draws in. The objects of both have the HWND.
+constexpr uint32_t kOuterWindowPtr = 0x5F38C0, kInnerWindowPtr = 0x5F38C4, kWindowHandle = 0x04;
+constexpr uint32_t kAppDisplay = 0x08;         // GameApp: what switches full screen, size and V-Sync
+constexpr uint32_t kDisplayFullscreen = 0x25;  // byte: the FullScreen option is on
 // The game measures its own frames (0x6B38F0, 0x6B3520).
 constexpr uint32_t kAppPacing = 0x20;  // what sets the speed, from the V-Sync option. It applies when its screen is left
 constexpr uint32_t kPacingVsync = 1;   // swap interval 1, and no wait of its own

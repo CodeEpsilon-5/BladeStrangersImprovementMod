@@ -55,6 +55,13 @@ std::string ReadAll(const char* name) {
 }
 bool Logged(const char* what) { return ReadAll("bsrollback.log").find(what) != std::string::npos; }
 
+int Count(const char* what) {
+    const std::string log = ReadAll("bsrollback.log");
+    int count = 0;
+    for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) ++count;
+    return count;
+}
+
 bool InOrder(std::initializer_list<const char*> lines) {
     const std::string log = ReadAll("bsrollback.log");
     size_t at = 0;
@@ -112,6 +119,36 @@ HWND Window() {
     HGLRC gl = wglCreateContext(g_dc);
     if (!gl || !wglMakeCurrent(g_dc, gl)) return nullptr;
     return window;
+}
+
+// The game's two windows for bsim_display.dll: one with a frame, and the one that it draws in, inside the first.
+HWND g_outer;
+uint8_t g_display[0x100];
+LRESULT CALLBACK OuterMessage(HWND window, UINT message, WPARAM wide, LPARAM param) {
+    if (message == WM_SIZE && wide != SIZE_MINIMIZED) {
+        g_width = LOWORD(param);
+        g_height = HIWORD(param);
+        if (HWND inner = GetWindow(window, GW_CHILD)) MoveWindow(inner, 0, 0, g_width, g_height, FALSE);
+    }
+    return DefWindowProcW(window, message, wide, param);
+}
+void PutInFrame(HWND inner) {
+    WNDCLASSW cls = {};
+    cls.lpfnWndProc = OuterMessage;
+    cls.lpszClassName = L"outer";
+    RegisterClassW(&cls);
+    RECT size = {0, 0, g_width, g_height};
+    AdjustWindowRect(&size, WS_OVERLAPPEDWINDOW, FALSE);
+    g_outer = CreateWindowW(L"outer", L"outer", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 30, size.right - size.left, size.bottom - size.top,
+                            nullptr, nullptr, nullptr, nullptr);
+    SetWindowLongW(inner, GWL_STYLE, WS_CHILD | WS_VISIBLE);
+    SetParent(inner, g_outer);
+    static uint8_t app[0x1000], object[0x10];
+    const auto address = [](const void* at) { return uint32_t(reinterpret_cast<uintptr_t>(at)); };
+    At<HWND>(uintptr_t(object) + addr::kWindowHandle) = g_outer;
+    At<uint32_t>(uintptr_t(app) + addr::kAppDisplay) = address(g_display);
+    At<uint32_t>(Game(addr::kOuterWindowPtr)) = address(object);
+    At<uint32_t>(Game(addr::kGameAppPtr)) = address(app);
 }
 
 void Click(HWND window, int x, int y) {
@@ -185,6 +222,123 @@ void Saving() {
     Tick();
     CHECK(Ask(kLoad) == kNoSave);
     CHECK(Ask(kSave) == kDone && Ask(kLoad) == kDone);
+}
+
+// The window as the next tick leaves it.
+struct Place {
+    int left, top, width, height;
+    bool frame;
+    bool operator==(const Place&) const = default;
+};
+Place PlaceNow() {
+    Tick();
+    Frames(3);
+    RECT client;
+    GetClientRect(g_outer, &client);
+    POINT corner = {0, 0};
+    ClientToScreen(g_outer, &corner);
+    const LONG style = GetWindowLongW(g_outer, GWL_STYLE);
+    const Place place = {int(corner.x), int(corner.y), int(client.right), int(client.bottom), (style & WS_CAPTION) == WS_CAPTION};
+    printf("  %dx%d at %d,%d%s\n", place.width, place.height, place.left, place.top, place.frame ? " with a frame" : "");
+    return place;
+}
+// What the game's own option does to the window.
+void GameFullscreen(bool on) {
+    static RECT before;
+    const LONG style = GetWindowLongW(g_outer, GWL_STYLE);
+    if (on) GetWindowRect(g_outer, &before);
+    const RECT to = on ? RECT{0, 0, 1920, 1080} : before;
+    SetWindowLongW(g_outer, GWL_STYLE, on ? (style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP : (style & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+    SetWindowPos(g_outer, nullptr, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_FRAMECHANGED);
+    g_display[addr::kDisplayFullscreen] = on;
+}
+
+// The game's way to get OpenGL functions, so that bsim_drawing.dll answers instead of the driver, and the driver's own.
+template <class T>
+T Gl(const char* name, bool game = true) {
+    const auto get = game ? At<decltype(&wglGetProcAddress)>(Game(addr::kIatWglGetProcAddress)) : &wglGetProcAddress;
+    return reinterpret_cast<T>(reinterpret_cast<void*>(get(name)));
+}
+constexpr GLenum kFramebuffer = 0x8D40, kComplete = 0x8CD5, kColor = 0x8CE0;
+using CheckFn = GLenum(WINAPI*)(GLenum);
+using BindFn = void(WINAPI*)(GLenum, GLuint);
+using GenFn = void(WINAPI*)(GLsizei, GLuint*);
+using AttachFn = void(WINAPI*)(GLenum, GLenum, GLenum, GLuint, GLint);
+
+// A picture of a fixed size like the game's, for effects. Its framebuffer is made once and used again later.
+GLuint g_framebuffer;
+void MakeFramebuffer() {
+    GLuint texture;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1280, 720, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    Gl<GenFn>("glGenFramebuffers")(1, &g_framebuffer);
+    Gl<BindFn>("glBindFramebuffer")(kFramebuffer, g_framebuffer);
+    CHECK(Gl<CheckFn>("glCheckFramebufferStatus")(kFramebuffer) != kComplete);  // nothing is attached
+    Gl<AttachFn>("glFramebufferTexture2D")(kFramebuffer, kColor, GL_TEXTURE_2D, texture, 0);
+    CHECK(Gl<CheckFn>("glCheckFramebufferStatus")(kFramebuffer) == kComplete);
+    Gl<BindFn>("glBindFramebuffer")(kFramebuffer, 0);
+}
+// Whether what bsim_drawing.dll remembers is still what the driver says.
+bool AnswersStillRight() {
+    bool right = glGetError() == GL_NO_ERROR;
+    for (const GLuint framebuffer : {g_framebuffer, GLuint(0)}) {
+        Gl<BindFn>("glBindFramebuffer")(kFramebuffer, framebuffer);
+        const GLenum answer = Gl<CheckFn>("glCheckFramebufferStatus")(kFramebuffer);
+        right = right && answer == kComplete && answer == Gl<CheckFn>("glCheckFramebufferStatus", false)(kFramebuffer);
+    }
+    return right;
+}
+
+// bsim_display.dll, on a screen with 1920x1080. The ini has a size of 1600x900.
+void Display(HWND window) {
+    const auto saved = [](const char* key) { return GetPrivateProfileIntA("extension.display", key, 99, ".\\bsrollback.ini"); };
+    CHECK(Logged("display: Windows doesn't scale the picture"));
+    // Out of the lobby, or bsim_training.dll would be off.
+    reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"steam_api.dll"), "TestLeaveLobby")))();
+    Frames(80);
+    MakeFramebuffer();
+    CHECK(Logged("drawing: answers for glCheckFramebufferStatus") && AnswersStillRight());
+    Place place = PlaceNow();
+    CHECK(place.width == 1600 && place.height == 900 && place.frame);
+    CHECK(AnswersStillRight() && !Logged("training is switched off"));
+    Click(window, 380, 74);
+    Click(window, 200, 107);
+    Picture("display-list.ppm");
+    Click(window, 200, 164);  // the second one of the list
+    CHECK(saved("size") == 1);
+    place = PlaceNow();
+    CHECK(place.width == 1280 && place.height == 720 && place.frame);
+    Picture("display-tab.ppm");
+    Click(window, 44, 137);  // the frame
+    CHECK(saved("borderless") == 1);
+    const Place borderless = {320, 180, 1280, 720, false};
+    CHECK(PlaceNow() == borderless);
+
+    for (int i = 0; i < 2; ++i) {
+        GameFullscreen(true);
+        CHECK((PlaceNow() == Place{0, 0, 1920, 1080, false}));
+        CHECK(AnswersStillRight());
+        GameFullscreen(false);
+        CHECK(PlaceNow() == borderless && AnswersStillRight());
+    }
+    // Not in an online match.
+    static uint8_t net[0x6000];
+    net[addr::kNetSession] = 1;
+    At<uint32_t>(Game(addr::kNetPtr)) = uint32_t(reinterpret_cast<uintptr_t>(net));
+    Click(window, 44, 137);
+    CHECK(saved("borderless") == 0 && PlaceNow() == borderless);
+    CHECK(Logged("training is switched off"));
+    At<uint32_t>(Game(addr::kNetPtr)) = 0;
+    place = PlaceNow();
+    CHECK(place.width == 1280 && place.height == 720 && place.frame);
+    Picture("display-end.ppm");
+    // What the player does with the mouse stays.
+    SetWindowPos(g_outer, nullptr, 10, 20, 1000, 600, SWP_NOZORDER);
+    const Place dragged = PlaceNow();
+    CHECK(dragged.width < 1000 && PlaceNow() == dragged);
 }
 
 // Clicks the switches of Alpha.dll, which can be switched at any time, and beta.dll, which needs a restart.
@@ -298,13 +452,6 @@ void Load(Loader& loader, const wchar_t* name, std::string data, uint32_t error)
     CHECK(memcmp(loader.Field<void*>(addr::kBoxLoaderData), data.data(), data.size()) == 0);
 }
 
-int Count(const char* what) {
-    const std::string log = ReadAll("bsrollback.log");
-    int count = 0;
-    for (size_t at = 0; (at = log.find(what, at)) != std::string::npos; ++at) ++count;
-    return count;
-}
-
 // Ends with a crash, for the lines about it in the log. loader_test.sh looks for those.
 void Loading() {
     constexpr uint32_t kPartLock = 0x61DFD0, kAllocator = 0x5F3718;
@@ -381,7 +528,7 @@ void SlowFrames() {
 
 extern "C" __declspec(dllexport) int __cdecl Run() {
     const std::string name = getenv("CASE") ? getenv("CASE") : "normal";
-    const bool rollback = name == "normal" || name == "many" || name == "crashed" || name == "loading", many = name == "many";
+    const bool rollback = name == "normal" || name == "many" || name == "crashed" || name == "loading" || name == "display", many = name == "many";
     setvbuf(stdout, nullptr, _IONBF, 0);
     CHECK(!GetModuleHandleW(L"bsim_rollback.dll"));  // nothing happens before the first big heap
     Jump(addr::kAppTick, reinterpret_cast<void*>(&GameTick));
@@ -436,6 +583,8 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
         CHECK(Logged("false_rollback.dll is left out. Only bsim_rollback.dll"));
         CHECK(Logged("long.dll is left out. This DLL isn't 32-bit"));
         CHECK(Logged("other.dll is left out. This DLL isn't an extension"));
+        for (const char* id : {"wrongcount", "wrongkey", "twice"})
+            CHECK(Logged((std::string(id) + ": loaded").c_str()) && !Logged((std::string(id) + ": on").c_str()));
         CHECK(!Logged("changes: ") && !Logged("rollback: loaded"));  // no code of theirs ran
     }
     if (name == "crash") exit(3);  // it should have crashed
@@ -460,6 +609,7 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
         puts("  no OpenGL here");
         return 1;
     }
+    if (name == "display") PutInFrame(window);
     HMODULE steam = LoadLibraryW(L"steam_api.dll");
     CHECK(steam);
     Frames(3);
@@ -478,8 +628,8 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     }
     Frames(80);
     printf("  bsim = \"%s\", bsrollback = \"%s\"\n", entry("bsim"), entry("bsrollback"));
-    CHECK(std::string(entry("bsrollback")) == (rollback ? "8:0.6.0" : "8:0.6.0:off"));
-    const std::string plain = rollback ? "loader=0.6.0 rematch=8 rollback=0.5.1/8" : "loader=0.6.0 rematch=8";
+    CHECK(std::string(entry("bsrollback")) == (rollback ? "8:0.6.1" : "8:0.6.1:off"));
+    const std::string plain = rollback ? "loader=0.6.1 rematch=8 rollback=0.5.2/8" : "loader=0.6.1 rematch=8";
     CHECK(entry("bsim") == plain + (many ? " alpha=2.0/4 beta=2.0/4" : ""));
     Picture(name + "-notes.ppm");
     PostMessageW(window, WM_KEYDOWN, VK_F1, 0);
@@ -494,6 +644,7 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     }
     Click(window, 130, 66);
     Picture(name + "-lobby.ppm");
+    if (name == "display") Display(window);
     Click(window, 200, 66);
     Picture(name + "-extensions.ppm");
     if (many) Switching(window, entry, plain);

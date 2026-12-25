@@ -169,6 +169,7 @@ constexpr uint32_t kSessionTick = 0x1979F0;                 // cdecl(): 0 = wait
 constexpr uint32_t kNetWaited = 0x19, kNetExchanging = 0x1A, kNetDelayChange = 0x1E, kNetEnding = 0x2A;  // bytes
 constexpr uint32_t kNetLastTime = 0x0C;  // timeGetTime() of its last tick
 constexpr uint32_t kNetObjectSize = 0x5D04;
+constexpr uint32_t kObjectHeaderSize = 0x0C;  // of the engine's counted objects: vtable, reference count at +4, +8
 // NetComData2 = [session]: what the fight and the netcode ask of each other.
 constexpr uint32_t kNetState = 0x24, kNetRequest = 0x28;  // request: 0x11 = the round is over, 0x13 = leave
 constexpr uint32_t kNetLocalPlayer = 0x193220;  // fastcall([session + 4]) -> 0 or 1, 0xFF for spectators

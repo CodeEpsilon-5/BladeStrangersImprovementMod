@@ -47,6 +47,8 @@ FOLDERS="-Isrc/shared -Isrc/loader -Isrc/extensions/rollback"
 for name in box_data copy_around extension_file frame_times gpu_objects joystick_slots lobby_entry lock_state page_store rematch_vote sound_refs; do
     g++ -std=c++20 -O1 $FOLDERS tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
 done
+g++ -m32 -std=c++20 $FOLDERS tests/network_memory_test.cpp src/extensions/rollback/network_memory.cpp -o /tmp/bsim_test &&
+    /tmp/bsim_test
 g++ -m32 -std=c++20 $FOLDERS tests/shared_state_test.cpp src/extensions/rollback/shared_state.cpp -o /tmp/bsim_test &&
     /tmp/bsim_test
 tests/extension_guide_test.sh  # the example in docs/extensions.md still compiles; needs mingw-w64

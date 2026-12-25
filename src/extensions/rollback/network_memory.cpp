@@ -55,7 +55,7 @@ void NetworkMemoryProtect() {
     ForEachMainBlock([&](uintptr_t block, uint32_t size) { blocks[block] = size; });
 
     const uintptr_t net = *AsPointer<uint32_t*>(Rva(addr::kNetPtr));
-    const uintptr_t common = *AsPointer<uint32_t*>(net);  // NetComData2: only the game thread writes it, in ticks
+    const uintptr_t common = *AsPointer<uint32_t*>(net);  // NetComData2: ticks write its fields, so they go back
     std::vector<KeptBlock> kept;
     std::set<uintptr_t> seen = {net, common};
     std::vector<std::pair<uintptr_t, int>> todo;  // block, steps from the nearest network object
@@ -128,6 +128,12 @@ void NetworkMemoryProtect() {
                    .size = addr::kStreamBufferHeader +
                            (addr::kStreamInputSize * *AsPointer<uint32_t*>(stream + addr::kStreamBufferRoom))}}});
         }
+    }
+    // Of NetComData2, only the reference count. The thread that receives packets holds a reference during each one,
+    // so a load in between would leave the count one too low. The object would then be deleted after the match,
+    // while the room screen still needs it.
+    if (common != 0) {
+        kept.push_back({.block = common, .parts = {{.addr = common, .size = addr::kObjectHeaderSize}}});
     }
     // The session object itself, except for what a tick changes: a few flags and the devices
     // that the fighters read.

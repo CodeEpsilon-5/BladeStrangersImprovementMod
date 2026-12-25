@@ -113,6 +113,8 @@ New since 0.5.0:
 - A message when the game starts if the rollback is missing or can't be loaded.
 - The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
 - If the game runs slowly, the log says where the time of the frames goes.
+- A fix for a crash after an online match, on the way back to the room. It was seen once, on Windows, with a
+  0.5.0 candidate. Rollback could make the game delete the match's data too early. The fix hasn't been played yet.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.

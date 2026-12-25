@@ -13,8 +13,10 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "../../src/shared/addresses.h"
+#include "menu_functions.h"  // where they are in winmm.dll, from loader_test.sh
 
 namespace addr = bsr::addr;
 
@@ -90,8 +92,96 @@ BOOL WINAPI Shown(HDC dc) {
     }
     return SwapBuffers(dc);
 }
+
+// What the menu showed in the last frame, by name, so that the test doesn't depend on the order or the size of anything.
+// The menu calls ImGui's functions in winmm.dll for each part. The driver is in between, and asks ImGui where the part is.
+struct MenuPart {
+    std::string label;
+    bool tab, result;  // the result of an open tab is true
+    bool visible;      // not if it is scrolled away
+    int x, y;          // where to click
+};
+std::vector<MenuPart> g_menu;
+std::string g_open_tab;  // the label of one to open in the next frame
+
+// What a label shows: ImGui leaves out a ## and what follows. One that is all hidden stays as it is.
+auto VisibleLabel(const std::string& label) -> std::string {
+    const size_t hidden = label.find("##");
+    return hidden == 0 ? label : label.substr(0, hidden);
+}
+
+struct Point {
+    float x, y;
+};
+template <class T>
+auto MenuFunction(uint32_t rva) -> T {
+    return reinterpret_cast<T>(reinterpret_cast<uintptr_t>(GetModuleHandleW(L"winmm.dll")) + rva);
+}
+
+enum class Part { kTab, kWhole, kBesideLabel };  // kBesideLabel: a slider or a list, which ends where its label starts
+
+template <uint32_t kFunction, Part kPart, class... Rest>
+class WatchedPart {
+public:
+    static void Start() {
+        auto* code = MenuFunction<uint8_t*>(kFunction);
+        DWORD old;
+        VirtualProtect(code, sizeof(g_original), PAGE_EXECUTE_READWRITE, &old);
+        memcpy(g_original, code, sizeof(g_original));
+        Watch();
+    }
+
+private:
+    using Function = bool(__cdecl*)(const char*, Rest...);
+    static inline uint8_t g_original[5];
+
+    static void Watch() {
+        auto* code = MenuFunction<uint8_t*>(kFunction);
+        const uint32_t distance = uint32_t(reinterpret_cast<uintptr_t>(&Called)) - uint32_t(uintptr_t(code)) - 5;
+        code[0] = 0xE9;
+        memcpy(code + 1, &distance, sizeof(distance));
+    }
+    static void OpenIfAsked(const char* label, bool*, int& flags) {
+        constexpr int kSetSelected = 1 << 1;  // ImGuiTabItemFlags_SetSelected
+        if (VisibleLabel(label) == g_open_tab) flags |= kSetSelected;
+    }
+    static auto __cdecl Called(const char* label, Rest... rest) -> bool {
+        if constexpr (kPart == Part::kTab) OpenIfAsked(label, rest...);
+        memcpy(MenuFunction<uint8_t*>(kFunction), g_original, sizeof(g_original));
+        const bool result = MenuFunction<Function>(kFunction)(label, rest...);
+        Watch();
+        // The last part is now in the window of an open list, so ImGui doesn't say where the list itself is.
+        if (kFunction == menu::kList && result) return result;
+        const auto from = MenuFunction<Point(__cdecl*)()>(menu::kPartStart)(), to = MenuFunction<Point(__cdecl*)()>(menu::kPartEnd)();
+        const float width = kPart == Part::kBesideLabel ? MenuFunction<float(__cdecl*)()>(menu::kWidthBesideLabel)() : to.x - from.x;
+        const bool visible = MenuFunction<bool(__cdecl*)()>(menu::kPartVisible)();
+        g_menu.push_back({label, kPart == Part::kTab, result, visible, int(from.x + width / 2), int((from.y + to.y) / 2)});
+        return result;
+    }
+};
+
+void WatchMenu() {
+    WatchedPart<menu::kTab, Part::kTab, bool*, int>::Start();
+    WatchedPart<menu::kCheckbox, Part::kWhole, bool*>::Start();
+    WatchedPart<menu::kEntry, Part::kWhole, bool, int, const void*>::Start();
+    WatchedPart<menu::kSlider, Part::kBesideLabel, int*, int, int, const char*, int>::Start();
+    WatchedPart<menu::kList, Part::kBesideLabel, const char*, int>::Start();
+}
+
+// If there are more parts with the same label, `index` says which.
+auto FindPart(const std::string& label, bool tab, int index = 0) -> const MenuPart* {
+    for (const MenuPart& part : g_menu)
+        if (part.tab == tab && VisibleLabel(part.label) == label && index-- == 0) return &part;
+    printf("  \"%s\" is not in the menu, which has:", label.c_str());
+    for (const MenuPart& part : g_menu) printf(" \"%s\"", part.label.c_str());
+    puts("");
+    ++g_failed;
+    return nullptr;
+}
+
 void Frames(int n) {
     for (int i = 0; i < n; ++i) {
+        g_menu.clear();
         MSG msg;
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         glClearColor(0.1f, 0.2f, 0.4f, 1);
@@ -158,6 +248,25 @@ void Click(HWND window, int x, int y) {
     Frames(3);
     PostMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
     Frames(5);
+}
+void Click(HWND window, const std::string& label, int index = 0) {
+    Frames(2);  // the last tick may have changed the menu
+    const MenuPart* part = FindPart(label, false, index);
+    if (!part) return;
+    if (part->visible) return Click(window, part->x, part->y);
+    printf("  \"%s\" is out of view\n", label.c_str());
+    ++g_failed;
+}
+// Not with a click, because the menu may have more tabs than fit. ImGui scrolls to the open one.
+void OpenTab(const std::string& label) {
+    g_open_tab = label;
+    Frames(1);
+    g_open_tab.clear();
+    Frames(3);
+    const MenuPart* tab = FindPart(label, true);
+    if (!tab || tab->result) return;
+    printf("  the tab \"%s\" did not open\n", label.c_str());
+    ++g_failed;
 }
 
 uint32_t __fastcall PlayerDevice(uint32_t player) { return player; }
@@ -343,15 +452,15 @@ void Display(HWND window) {
     Place place = PlaceNow();
     CHECK(place.width == 1600 && place.height == 900 && place.frame);
     CHECK(AnswersStillRight() && !Logged("training is switched off"));
-    Click(window, 380, 74);
-    Click(window, 200, 107);
+    OpenTab("Display");
+    Click(window, "Window size");
     Picture("display-list.ppm");
-    Click(window, 200, 164);  // the second one of the list
+    Click(window, "1280 x 720");
     CHECK(saved("size") == 1);
     place = PlaceNow();
     CHECK(place.width == 1280 && place.height == 720 && place.frame);
     Picture("display-tab.ppm");
-    Click(window, 44, 137);  // the frame
+    Click(window, "Borderless window");
     CHECK(saved("borderless") == 1);
     const Place borderless = {320, 180, 1280, 720, false};
     CHECK(PlaceNow() == borderless);
@@ -367,7 +476,7 @@ void Display(HWND window) {
     static uint8_t net[0x6000];
     net[addr::kNetSession] = 1;
     At<uint32_t>(Game(addr::kNetPtr)) = uint32_t(reinterpret_cast<uintptr_t>(net));
-    Click(window, 44, 137);
+    Click(window, "Borderless window");
     CHECK(saved("borderless") == 0 && PlaceNow() == borderless);
     CHECK(Logged("training is switched off"));
     At<uint32_t>(Game(addr::kNetPtr)) = 0;
@@ -386,7 +495,7 @@ void Lists(HWND window) {
     const auto fill = reinterpret_cast<void (*)(uint32_t)>(reinterpret_cast<void*>(GetProcAddress(dll, "TestList")));
     const auto chosen = reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "TestChosen")));
     const auto named = reinterpret_cast<int (*)()>(reinterpret_cast<void*>(GetProcAddress(dll, "TestNamed")));
-    Click(window, 380, 66);
+    OpenTab("trainer");
     Picture("many-list-empty.ppm");
     fill(3);
     Frames(3);
@@ -398,7 +507,7 @@ void Lists(HWND window) {
     Frames(1);
     const int names = named();
     CHECK(names > 10 && names < 60);  // only what shows, in both lists
-    Click(window, 200, 160);
+    Click(window, "##entry", 3);
     CHECK(chosen() == 3);
     Picture("many-list-long.ppm");
     fill(uint32_t(-1));  // a mistake
@@ -413,13 +522,13 @@ void Lists(HWND window) {
 
 // Clicks the switches of Alpha.dll, which can be switched at any time, and beta.dll, which needs a restart.
 void Switching(HWND window, const char*(__cdecl* entry)(const char*), const std::string& plain) {
-    constexpr int kX = 54, kAlpha = 200, kBeta = 252;
+    const std::string alpha = "alpha 2.0", beta = "beta 2.0";
     CHECK(Device() == 1005 && Saved("alpha") == 1);  // its hook works
-    Click(window, kX, kAlpha);
+    Click(window, alpha);
     CHECK(Saved("alpha") == 0 && Device() == 1005);  // only between two ticks
     Tick();
     CHECK(Device() == 5 && Logged("alpha is switched off"));
-    Click(window, kX, kBeta);
+    Click(window, beta);
     Tick();
     Frames(80);
     CHECK(entry("bsim") == plain + " beta=2.0/4");  // still runs until a restart
@@ -432,7 +541,7 @@ void Switching(HWND window, const char*(__cdecl* entry)(const char*), const std:
     auto& game_net = At<uint32_t>(Game(addr::kNetPtr));
     const uint32_t old_net = game_net;
     game_net = uint32_t(reinterpret_cast<uintptr_t>(net));
-    Click(window, kX, kAlpha);
+    Click(window, alpha);
     Tick();
     CHECK(Saved("alpha") == 1 && Device() == 5);
     Picture("many-waiting.ppm");
@@ -681,6 +790,7 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
         return 1;
     }
     if (name == "display") PutInFrame(window);
+    WatchMenu();
     HMODULE steam = LoadLibraryW(L"steam_api.dll");
     CHECK(steam);
     Frames(3);
@@ -708,15 +818,15 @@ extern "C" __declspec(dllexport) int __cdecl Run() {
     Frames(20);
     Picture(name + "-netplay.ppm");
     if (rollback) {
-        Click(window, 250, 206);  // the slider for the input delay
+        Click(window, "Input delay");  // the middle of the slider
         const UINT delay = GetPrivateProfileIntA("netplay", "input_delay", 0, ".\\bsrollback.ini");
         CHECK(delay > 2 && delay <= 8);
         CHECK(GetPrivateProfileIntA("netplay", "max_rollback", 99, ".\\bsrollback.ini") == 5);  // from the ini, kept
     }
-    Click(window, 130, 66);
+    OpenTab("Lobby");
     Picture(name + "-lobby.ppm");
     if (name == "display") Display(window);
-    Click(window, 200, 66);
+    OpenTab("Extensions");
     Picture(name + "-extensions.ppm");
     if (many) Switching(window, entry, plain);
     if (name == "normal") SlowFrames();

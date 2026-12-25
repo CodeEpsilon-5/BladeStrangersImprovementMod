@@ -5,8 +5,8 @@
 # many extensions at once with files that must be left out, one that crashes the game while it starts, and damaged
 # hitbox data, and the display settings, together with all the other extensions of this repository.
 # The pictures of the menu in the output folder are for looking at.
-# The build needs -DBSR_TESTS=OFF: test builds have one more tab, which moves what the test clicks on, and their probes
-# can take a function that one of the test's extensions hooks.
+# The build needs -DBSR_TESTS=OFF, because the probes of test builds can take a function that one of the test's extensions
+# hooks. It also needs the names of its functions, so the DLLs of a release don't work: those are without them.
 # Needs mingw-w64, python3, Xvfb and Wine with 32-bit programs and OpenGL.
 set -e
 GAME=$(realpath "$1"); BUILD=$(realpath "$2")
@@ -14,7 +14,28 @@ O=${3:-$(mktemp -d)}; mkdir -p "$O"; O=$(realpath "$O")
 cd "$(dirname "$0")/loader"
 CXX="i686-w64-mingw32-g++ -std=c++20 -O1 -w -shared -static"
 python3 make_host.py "$GAME" "$O/game.exe"
-$CXX driver.cpp -o "$O/driver.dll" -lopengl32 -lgdi32
+# Where winmm.dll has the functions of ImGui that the menu is made of. The driver finds what to click on with them.
+BASE=$(i686-w64-mingw32-objdump -p "$BUILD/winmm.dll" | awk '$1 == "ImageBase" { print $2 }')
+i686-w64-mingw32-nm "$BUILD/winmm.dll" > "$O/functions.txt" 2>&1
+menu_function() {  # <name for the driver> <the function's name in the DLL>
+    ADDRESS=$(awk -v name="$2" '$3 == name { print $1 }' "$O/functions.txt")
+    [ -n "$ADDRESS" ] || { echo "winmm.dll doesn't have the name of ImGui's function $2" >&2; exit 1; }
+    echo "constexpr uint32_t $1 = 0x$ADDRESS - 0x$BASE;"
+}
+{
+    echo "namespace menu {"
+    menu_function kTab __ZN5ImGui12BeginTabItemEPKcPbi
+    menu_function kCheckbox __ZN5ImGui8CheckboxEPKcPb
+    menu_function kEntry __ZN5ImGui10SelectableEPKcbiRK6ImVec2
+    menu_function kSlider __ZN5ImGui9SliderIntEPKcPiiiS1_i
+    menu_function kList __ZN5ImGui10BeginComboEPKcS1_i
+    menu_function kPartStart __ZN5ImGui14GetItemRectMinEv
+    menu_function kPartEnd __ZN5ImGui14GetItemRectMaxEv
+    menu_function kPartVisible __ZN5ImGui13IsItemVisibleEv
+    menu_function kWidthBesideLabel __ZN5ImGui13CalcItemWidthEv
+    echo "}"
+} > "$O/menu_functions.h"
+$CXX -I"$O" driver.cpp -o "$O/driver.dll" -lopengl32 -lgdi32
 $CXX steam_api.cpp -o "$O/steam_api.dll"
 $CXX -DINTERFACE=1000 other_interface.cpp -o "$O/newer.dll"
 $CXX -DINTERFACE=1 other_interface.cpp -o "$O/older.dll"

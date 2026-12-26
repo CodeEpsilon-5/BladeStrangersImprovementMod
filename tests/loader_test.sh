@@ -1,5 +1,5 @@
 #!/bin/sh
-# Loads winmm.dll and bsim_rollback.dll the way the game does, under Wine, in a stand-in for the game.
+# Loads winmm.dll and its extensions the way the game does, under Wine, in a stand-in for the game.
 # Usage: loader_test.sh <decrypted game.exe> <build folder> [output folder]
 # Checks a normal start, a missing, locked, unloadable, broken, older and newer rollback DLL, rollback switched off,
 # many extensions at once with files that must be left out, one that crashes the game while it starts, and damaged

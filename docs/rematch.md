@@ -1,6 +1,6 @@
 # Rematch after an online match
 
-From reading game.exe and the match logs. A first rematch worked in the game on exp35 (both logs, 21:53:06).
+From reading game.exe and the match logs.
 
 ## How the game ends a match
 
@@ -23,7 +23,7 @@ the next state +0x2C. Between two rounds the online session stays open and nothi
 3. After 0x1F has counted up: round 0, +0x68, +0x6C and +0x74 cleared.
 4. The recorded rounds are dropped. The game numbers them through the whole session and indexes a 9-entry array in
    [0x9F0924] with that number (0x5A84C0, not checked), so a tenth round would write past its end.
-5. The round banner is reset. On exp35 the first round after a rematch still said "Round 2": the banner's sprite
+5. The round banner is reset. Otherwise the first round after a rematch still says "Round 2": the banner's sprite
    (battle+0x120, started by 0x4E5F50) has "Round 1" as its own picture. For later rounds the game puts other textures
    over it (0x4CEF50, a list at sprite+0xB4) and never takes them off. 0x4CF290, the game's own reset, empties that list.
 
@@ -37,8 +37,8 @@ The bar shows the time left to answer. After answering, it shows the time that t
 
 ## Match wins (src/loader/match_wins.cpp)
 
-"wins (matches)" below the health bars, next to each player's round-win circles, for example "2 (3)" and "1 (3)", P1 on the left. Room and casual
-matches, for the fighters only; the other player needn't have the mod.
+"wins (matches)" below the health bars, next to each player's round-win circles, for example "2 (3)" and "1 (3)", P1 on
+the left. Room and casual matches, for the fighters only; the other player needn't have the mod.
 
 - Each copy counts for itself, when a match is over (before 0x1B, with or without a rematch). A draw is a
   match without a win. A match that ends by a lost connection doesn't count at all.
@@ -48,12 +48,18 @@ matches, for the fighters only; the other player needn't have the mod.
 - Below it, above the connection icon: the ping and the longest rollback of the last second, small. It shows whenever a
   round is played with rollback, ranked included, and not between rounds. Both are drawn by src/loader/hud_view.h.
 
-## Still to check in the game
+## What was tested
 
-- The log line "rematch: match 1 is over, ..., game type 0x..": 0xc or 0xd and "asking".
-- After a rematch: the banner says "Round 1", then 2 and 3; 0-0 lamps, round 1 intro, gauges, music, both sides synchronized, no desync.
-- A second rematch in a row, and a third (more than 9 rounds in one session).
-- "Leave", no answer, and closing the game while the question is up.
+Our logs of online matches have rematches in most versions since 0.4.2, always in rooms: up to two in a row, and also
+matches after which a player didn't want one.
+
+The logs don't show these, so check them in the game:
+
+- The first round after a rematch: the banner says "Round 1", no lamps are lit, and the intro, gauges and music are right.
+- No answer until the time is up. The log has the same line for that as for "no".
+- Casual matches: the line "rematch: match 1 is over" should have game type 0xd and "asking".
+- More than 9 rounds in one session.
+- Closing the game while the question is up.
 
 ## Known effects
 

@@ -5,10 +5,12 @@
 
 #include <backends/imgui_impl_opengl3.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <deque>
@@ -279,15 +281,48 @@ void SaveWhenDone() {
     if (ImGui::IsItemDeactivatedAfterEdit()) { SettingsSave(); }
 }
 
+// The menu is too narrow for a label beside its slider or list.
+auto IsNarrow() -> bool {
+    constexpr float kNarrow = 26;  // in font sizes
+    return ImGui::GetContentRegionAvail().x < kNarrow * ImGui::GetFontSize();
+}
+
+// For a slider or a list, whose label is beside it, or above it if the menu is narrow. Returns the label for ImGui.
+auto PlaceLabel(const char* label) -> std::string {
+    constexpr float kRoomForLabel = 12;  // in font sizes
+    if (!IsNarrow()) {
+        ImGui::SetNextItemWidth(-kRoomForLabel * ImGui::GetFontSize());
+        return label;
+    }
+    ImGui::TextWrapped("%s", label);
+    ImGui::SetNextItemWidth(-1);
+    return std::string("##") + label;
+}
+
+// A checkbox whose label wraps if it doesn't fit.
+auto WrappedCheckbox(const char* label, bool& value) -> bool {
+    const float room = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemInnerSpacing.x;
+    if (ImGui::CalcTextSize(label, nullptr, true).x <= room) { return ImGui::Checkbox(label, &value); }
+    bool changed = ImGui::Checkbox((std::string("##") + label).c_str(), &value);
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    ImGui::TextWrapped("%s", label);
+    if (ImGui::IsItemClicked()) {
+        value = !value;
+        changed = true;
+    }
+    return changed;
+}
+
 void Slider(const char* label, std::atomic<int>& value, int lowest, int highest, const char* format) {
     int edited = value;
-    if (ImGui::SliderInt(label, &edited, lowest, highest, format, ImGuiSliderFlags_AlwaysClamp)) { value = edited; }
+    const std::string placed = PlaceLabel(label);
+    if (ImGui::SliderInt(placed.c_str(), &edited, lowest, highest, format, ImGuiSliderFlags_AlwaysClamp)) { value = edited; }
     SaveWhenDone();
 }
 
 void Checkbox(const char* label, std::atomic<bool>& value) {
     bool edited = value;
-    if (!ImGui::Checkbox(label, &edited)) { return; }
+    if (!WrappedCheckbox(label, edited)) { return; }
     value = edited;
     SettingsSave();
 }
@@ -297,7 +332,8 @@ void ExtensionList(SettingPlace place, const BsimSetting& setting, const BsimCho
     // Unsigned, because the numbers may go up to the largest int.
     const auto lowest = static_cast<uint32_t>(setting.lowest);
     const uint32_t now = static_cast<uint32_t>(ExtensionSetting(place)) - lowest;
-    if (!ImGui::BeginCombo(setting.label, choices.names[now], ImGuiComboFlags_HeightLargest)) {
+    const std::string label = PlaceLabel(setting.label);
+    if (!ImGui::BeginCombo(label.c_str(), choices.names[now], ImGuiComboFlags_HeightLargest)) {
         return;
     }
     for (uint32_t i = 0; i < choices.name_count; ++i) {
@@ -324,14 +360,16 @@ void ExtensionSettings(uint32_t extension) {
         if (choices != nullptr) {
             ExtensionList({.extension = extension, .setting = i}, setting, *choices);
         } else if (setting.format != nullptr) {
-            if (ImGui::SliderInt(setting.label, &value, setting.lowest, setting.highest, setting.format, ImGuiSliderFlags_AlwaysClamp)) {
+            const std::string label = PlaceLabel(setting.label);
+            if (ImGui::SliderInt(label.c_str(), &value, setting.lowest, setting.highest, setting.format,
+                                 ImGuiSliderFlags_AlwaysClamp)) {
                 ChangeExtensionSetting({.extension = extension, .setting = i}, value);
             }
             // Once the player lets go, not on every step of a drag.
             if (ImGui::IsItemDeactivatedAfterEdit()) {
                 SaveExtensionSettings(extension);
             }
-        } else if (bool enabled = value != 0; ImGui::Checkbox(setting.label, &enabled)) {
+        } else if (bool enabled = value != 0; WrappedCheckbox(setting.label, enabled)) {
             ChangeExtensionSetting({.extension = extension, .setting = i}, enabled ? 1 : 0);
             SaveExtensionSettings(extension);
         }
@@ -342,8 +380,9 @@ void ExtensionSettings(uint32_t extension) {
     }
 }
 
-// A list of an extension. Only asks for the names of the rows that show, because there may be thousands.
-void ExtensionEntries(const BsimList& list) {
+// A list of an extension. Only asks for the names of the rows that show, because there may be thousands. The last list
+// of a tab gets more rows if the menu is tall enough.
+void ExtensionEntries(const BsimList& list, bool last) {
     constexpr uint32_t kMostEntries = 100000;
     constexpr float kRows = 8;
     const uint32_t entries = list.count();
@@ -354,7 +393,11 @@ void ExtensionEntries(const BsimList& list) {
         return;
     }
     const float row_height = ImGui::GetTextLineHeightWithSpacing();
-    const float height = (std::min(static_cast<float>(count), kRows) * row_height) + (2 * ImGui::GetStyle().FramePadding.y);
+    const float frame = 2 * ImGui::GetStyle().FramePadding.y;
+    // Below it are a space and the line with the version.
+    const float room = ImGui::GetContentRegionAvail().y - frame - (2 * row_height);
+    const float most_rows = last ? std::max(kRows, std::floor(room / row_height)) : kRows;
+    const float height = (std::min(static_cast<float>(count), most_rows) * row_height) + frame;
     if (!ImGui::BeginListBox("##list", {-1, height})) {
         return;
     }
@@ -385,7 +428,7 @@ void ExtensionEntries(const BsimList& list) {
 void ExtensionLists(const BsimExtension& offers) {
     for (uint32_t i = 0; i < offers.list_count; ++i) {
         ImGui::PushID(static_cast<int>(i));
-        ExtensionEntries(offers.lists[i]);
+        ExtensionEntries(offers.lists[i], i + 1 == offers.list_count);
         ImGui::PopID();
         ImGui::Spacing();
     }
@@ -443,8 +486,89 @@ void ExtensionsTab() {
     }
 }
 
+// Everything in a tab. It scrolls by itself, so that the names of the tabs stay in view.
+template <class Draw>
+void TabContents(const Draw& draw) {
+    if (ImGui::BeginChild("contents", {0, 0}, ImGuiChildFlags_NavFlattened)) {
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(0);  // at the right edge
+        draw();
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::EndChild();
+}
+
+// An arrow at one end of the tabs. Returns whether the player clicked on it or holds it down.
+auto TabArrow(ImGuiDir direction, ImVec2 position) -> bool {
+    ImGui::SetCursorScreenPos(position);
+    ImGui::PushStyleColor(ImGuiCol_Button, 0);
+    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);  // the arrow keys go through the tabs themselves
+    const bool pressed = ImGui::ArrowButtonEx(direction == ImGuiDir_Left ? "##more left" : "##more right", direction,
+                                              {ImGui::GetFrameHeight(), ImGui::GetFrameHeight()});
+    ImGui::PopItemFlag();
+    ImGui::PopItemFlag();
+    ImGui::PopStyleColor();
+    return pressed;
+}
+
+// The start of the tab that is the closest to a scroll position.
+auto NearestTab(const ImGuiTabBar& tabs, float scroll) -> float {
+    float nearest = 0;
+    for (const ImGuiTabItem& tab : tabs.Tabs) {
+        if (std::abs(tab.Offset - scroll) < std::abs(nearest - scroll)) { nearest = tab.Offset; }
+    }
+    return nearest;
+}
+
+// Hides tabs that would only show in part, so that every name that shows is complete.
+void HideCutTabs(ImGuiTabBar& tabs) {
+    // Lays out the tabs, which ImGui otherwise does in the middle of drawing the first one. It has no width of its own.
+    ImGui::TabItemSpacing("##layout", ImGuiTabItemFlags_Leading, 0);
+    float first = FLT_MAX;
+    float last = 0;
+    for (const ImGuiTabItem& tab : tabs.Tabs) {
+        const float left = tabs.BarRect.Min.x + tab.Offset - tabs.ScrollingAnim;
+        const float right = left + tab.Width;
+        const bool whole = left >= tabs.ScrollingRectMinX - 1 && right <= tabs.ScrollingRectMaxX + 1;
+        if (!whole) { continue; }
+        first = std::min(first, left);
+        last = std::max(last, right);
+    }
+    if (first > last) { return; }  // not even one fits
+    tabs.ScrollingRectMinX = first;
+    tabs.ScrollingRectMaxX = last;
+}
+
+// Call after BeginTabBar, before the first tab. If the tabs don't fit, they scroll with the mouse wheel and with an arrow
+// at each end that has more of them. ImGui's own arrows are both on the right, always look the same, and change the tab.
+void ScrollTabs() {
+    constexpr float kStep = 0.6F;  // of the width that shows
+    ImGuiTabBar& tabs = *ImGui::GetCurrentTabBar();
+    if (tabs.WidthAllTabsIdeal <= tabs.BarRect.GetWidth()) { return; }  // as of the last frame
+    const ImRect all = tabs.BarRect;
+    const float arrow = ImGui::GetFrameHeight();
+    tabs.BarRect.Min.x += arrow;
+    tabs.BarRect.Max.x -= arrow;
+    const float step = kStep * tabs.BarRect.GetWidth();
+    const float end = tabs.WidthAllTabsIdeal - tabs.BarRect.GetWidth();
+    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+    float scroll = 0;
+    if (tabs.ScrollingTarget >= 1 && TabArrow(ImGuiDir_Left, all.Min)) { scroll -= step; }
+    if (tabs.ScrollingTarget <= end - 1 && TabArrow(ImGuiDir_Right, {tabs.BarRect.Max.x, all.Min.y})) { scroll += step; }
+    ImGui::SetCursorScreenPos(cursor);
+    if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(all.Min, all.Max)) {
+        scroll -= (ImGui::GetIO().MouseWheel + ImGui::GetIO().MouseWheelH) * step;
+    }
+    if (scroll != 0) {
+        tabs.ScrollingTarget = std::clamp(NearestTab(tabs, tabs.ScrollingTarget + scroll), 0.0F, end);
+        tabs.ScrollingTargetDistToVisibility = 0;  // slide there instead of jumping
+    }
+    HideCutTabs(tabs);
+}
+
 // Each extension that is on and has settings or lists gets a tab. The rollback has the Netplay tab instead.
-void TabsOfExtensions(float item_width) {
+void TabsOfExtensions() {
     for (uint32_t i = 0; i < ExtensionCount(); ++i) {
         const BsimExtension* offers = ActiveExtension(i);
         const ExtensionStatus status = StatusOf(i);
@@ -454,12 +578,11 @@ void TabsOfExtensions(float item_width) {
         // Two may have the same name, so ImGui gets the id too.
         const std::string label = (offers->tab != nullptr ? offers->tab : status.id) + "###extension " + status.id;
         if (ImGui::BeginTabItem(label.c_str())) {
-            ImGui::Spacing();
-            ImGui::PushItemWidth(item_width);
-            ExtensionSettings(i);
-            ExtensionLists(*offers);
-            ImGui::TextDisabled("%s %s", status.id.c_str(), status.version.c_str());
-            ImGui::PopItemWidth();
+            TabContents([&]() -> void {
+                ExtensionSettings(i);
+                ExtensionLists(*offers);
+                ImGui::TextDisabled("%s %s", status.id.c_str(), status.version.c_str());
+            });
             ImGui::EndTabItem();
         }
     }
@@ -536,20 +659,53 @@ void TestsTab() {
 }
 #endif
 
+// The settings have the menu's size for a scale of 1, so that it grows and shrinks with everything in it.
+// Call before Begin. Returns whether this frame changes the size of an open menu.
+auto SizeMenu(ImVec2 screen) -> bool {
+    static float last_scale = 0;
+    static ImVec2 last_screen;
+    const float scale = ImGui::GetStyle().FontScaleMain;
+    const ImVec2 smallest = {std::min(kSmallestWidth * scale, screen.x), std::min(kSmallestHeight * scale, screen.y)};
+    ImGui::SetNextWindowSizeConstraints(smallest, screen);
+    const bool changed = scale != last_scale || screen.x != last_screen.x || screen.y != last_screen.y;
+    last_scale = scale;
+    last_screen = screen;
+    // Not in every other frame, or it would work against the player who resizes the menu.
+    ImGui::SetNextWindowSize({static_cast<float>(g_settings.menu_width) * scale, static_cast<float>(g_settings.menu_height) * scale},
+                             changed ? ImGuiCond_Always : ImGuiCond_Appearing);
+    return changed;
+}
+
+// Call before End. Saves the size once the player lets go.
+void RememberMenuSize(bool sized) {
+    static ImVec2 last;
+    static bool unsaved = false;
+    const ImVec2 size = ImGui::GetWindowSize();
+    if (!sized && !ImGui::IsWindowAppearing() && (size.x != last.x || size.y != last.y)) {
+        const float scale = ImGui::GetStyle().FontScaleMain;
+        g_settings.menu_width = std::clamp(static_cast<int>(std::lround(size.x / scale)), kSmallestWidth, kLargestWidth);
+        g_settings.menu_height = std::clamp(static_cast<int>(std::lround(size.y / scale)), kSmallestHeight, kLargestHeight);
+        unsaved = true;
+    }
+    last = size;
+    if (unsaved && !ImGui::IsMouseDown(0)) {
+        SettingsSave();
+        unsaved = false;
+    }
+}
+
 void DrawMenu() {
-    constexpr float kWidth = 34;
-    constexpr float kHeight = 23;  // in font sizes
     const ImGuiViewport* view = ImGui::GetMainViewport();
     float font_size = ImGui::GetFontSize();
     ImGui::SetNextWindowPos({view->WorkPos.x + (2 * font_size), view->WorkPos.y + (2 * font_size)},
                             ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowSize(
-        {std::min(kWidth * font_size, view->WorkSize.x), std::min(kHeight * font_size, view->WorkSize.y)});
+    const bool sized = SizeMenu(view->WorkSize);
     bool stay = true;
     std::array<char, kNameSize> title;
     snprintf(title.data(), title.size(), "Blade Strangers Improvement Mod %s###menu", kLoaderVersion);
-    if (ImGui::Begin(title.data(), &stay, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize) &&
-        ImGui::BeginTabBar("tabs")) {
+    if (ImGui::Begin(title.data(), &stay, ImGuiWindowFlags_NoCollapse) &&
+        ImGui::BeginTabBar("tabs", ImGuiTabBarFlags_FittingPolicyScroll | ImGuiTabBarFlags_NoTabListScrollingButtons)) {
+        ScrollTabs();
         constexpr auto kTabs = std::to_array<std::pair<const char*, void (*)()>>({
             {"Netplay", &NetplayTab},
             {"Lobby", &LobbyTab},
@@ -559,18 +715,15 @@ void DrawMenu() {
             {"Tests", &TestsTab},
 #endif
         });
-        const float item_width = -12 * font_size;
         for (const auto& [name, draw] : kTabs) {
             if (!ImGui::BeginTabItem(name)) { continue; }
-            ImGui::Spacing();
-            ImGui::PushItemWidth(item_width);
-            draw();
-            ImGui::PopItemWidth();
+            TabContents(draw);
             ImGui::EndTabItem();
         }
-        TabsOfExtensions(item_width);
+        TabsOfExtensions();
         ImGui::EndTabBar();
     }
+    RememberMenuSize(sized);
     ImGui::End();
     if (!stay) { g_open = false; }
 }
@@ -664,6 +817,7 @@ void NewImGui() {
     imgui_io.IniFilename = nullptr;
     imgui_io.LogFilename = nullptr;
     imgui_io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NoMouseCursorChange;
+    imgui_io.BackendFlags = ImGuiBackendFlags_HasMouseCursors;  // ImGui draws them. It needs this to resize from an edge
     AddFonts();
 }
 

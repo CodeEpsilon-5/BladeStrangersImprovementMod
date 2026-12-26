@@ -280,6 +280,7 @@ constexpr auto kChoices = std::to_array<BsimChoices>({
 
 A dropdown list has fixed names. For anything that comes and goes while the game runs, like files, `winmm.dll` 0.6.1 or
 later can show a `BsimList`. It is in the extension's tab, under the settings, and scrolls if it has more than 8 entries.
+The last list of a tab shows more of them if the player makes the menu taller.
 The menu asks for the entries each time it is drawn, so there is nothing to refresh:
 
 ```c++

@@ -27,6 +27,7 @@ New since 0.5.0:
 - `bsim_viewer.dll` plays those replays (F2 for the newest), moves through them, and lets you take over a fighter
 - `bsim_display.dll`: the size, frame and monitor of the window
 - `bsim_drawing.dll`: less waiting for the graphics driver, which can make the game faster
+- The menu's window can be resized, and its tabs scroll if they don't fit
 - A message when the game starts if the rollback is missing or blocked, for example by an antivirus program
 - `bsrollback.log` names files that the game couldn't read, and fighters whose hitbox data is damaged
 - A fix for a crash after an online match, on the way back to the room. It was seen once with a 0.5.0 candidate, and all
@@ -48,7 +49,6 @@ README.txt for how to report them.
 - Recording online matches is experimental, and off unless you switch it on. It worked in two matches between two PCs,
   one of them a rematch. It hasn't been tried with spectators.
 - A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.
-- The names of the menu's tabs are cut off, because there are more of them now.
 - With 0.5.0 on a Windows PC, the two games differed at the start of one round out of 14, during the intro. The cause
   isn't known.
 - With 0.5.0 on a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part of the

@@ -53,6 +53,8 @@ void SettingsLoad(const wchar_t* ini) {
     Settings& settings = g_settings;
     settings.notifications = Read(L"menu", L"notifications", static_cast<int>(settings.notifications), 0, 1) != 0;
     settings.menu_scale = Read(L"menu", L"scale", settings.menu_scale, kSmallestScale, kLargestScale);
+    settings.menu_width = Read(L"menu", L"width", settings.menu_width, kSmallestWidth, kLargestWidth);
+    settings.menu_height = Read(L"menu", L"height", settings.menu_height, kSmallestHeight, kLargestHeight);
     int key = Read(L"menu", L"key", settings.menu_key, 0, kLastKeyCode);
     if (UsableMenuKey(key)) { settings.menu_key = key; }
 }
@@ -61,6 +63,8 @@ void SettingsSave() {
     const Settings& settings = g_settings;
     Write(L"menu", L"notifications", static_cast<int>(settings.notifications));
     Write(L"menu", L"scale", settings.menu_scale);
+    Write(L"menu", L"width", settings.menu_width);
+    Write(L"menu", L"height", settings.menu_height);
     Write(L"menu", L"key", settings.menu_key);
 }
 

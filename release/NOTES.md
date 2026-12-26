@@ -30,19 +30,23 @@ New since 0.5.0:
 - A message when the game starts if the rollback is missing or blocked, for example by an antivirus program
 - `bsrollback.log` names files that the game couldn't read, and fighters whose hitbox data is damaged
 - A fix for a crash after an online match, on the way back to the room. It was seen once with a 0.5.0 candidate, and all
-  earlier versions with rollback can have it. The fix hasn't been confirmed in a match yet
+  earlier versions with rollback can have it. Since the fix, one match returned to the room without it, which doesn't
+  prove much
 
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 
-**This is an early version.** It hasn't been played online yet. Version 0.5.0 was: seven rounds between a Steam Deck and
-a Linux PC at a ping of about 40 ms, without a desync or a crash, and 14 rounds on a Windows PC at about 45 ms, which
-ended with the crash above. The game is slow on the Steam Deck, also without the mod: about 45 frames per second in
-training mode. Slower PCs may stutter during rollbacks. AMD graphics on Windows, a ping of much more than 100 ms and
-ranked are untested. Expect problems, and see README.txt for how to report them.
+**This is an early version.** A candidate of 0.6.1 was played online for four rounds between a Windows PC and a Linux
+PC, at a ping of about 400 ms, without a desync or a crash. The match was sluggish, because the game has to wait at such
+a ping. README.txt says which input delay should help. Version 0.5.0 was played more: seven rounds between a Steam Deck
+and a Linux PC at a ping of about 40 ms, without a desync or a crash, and 14 rounds on a Windows PC at about 45 ms,
+which ended with the crash above. The game is slow on the Steam Deck, also without the mod: about 45 frames per second
+in training mode. Slower PCs may stutter during rollbacks. AMD graphics on Windows and ranked are untested. Expect
+problems, and see README.txt for how to report them.
 
 **Known issues:**
 
-- Recording online matches is experimental, and off unless you switch it on. It hasn't been tried between two PCs.
+- Recording online matches is experimental, and off unless you switch it on. It worked in two matches between two PCs,
+  one of them a rematch. It hasn't been tried with spectators.
 - A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.
 - The names of the menu's tabs are cut off, because there are more of them now.
 - With 0.5.0 on a Windows PC, the two games differed at the start of one round out of 14, during the intro. The cause

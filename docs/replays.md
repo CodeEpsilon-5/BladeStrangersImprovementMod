@@ -128,6 +128,8 @@ both fighters' positions and their gauges with the recorded match.
 - By hand: taking over with a real controller, and the keys of the viewer.
 - Files with mistakes in them, in `tests/replay_file_test.cpp`.
 
-Not tested: recording online matches between two PCs, and spectators in such a match. For that, switch "Record online
-matches" on for both players, play with some lag and also a rematch, and compare the lines `recorder: round` in both
-logs. They should have the same hashes.
+- Recording online between two PCs: two matches, one of them a rematch, at a ping of about 400 ms. The four rounds had
+  the same hashes on both sides.
+
+Not tested: spectators in a recorded online match. For that, switch "Record online matches" on for all players, and
+compare the lines `recorder: round` in the logs. They should have the same hashes.

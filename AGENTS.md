@@ -125,8 +125,8 @@ players with the mod in a lobby. Don't rename those: existing settings and older
 
 Only the maintainer makes releases. Don't push tags or publish anything unless they ask for it.
 
-1. The versions are in `src/loader/loader_version.h` and `src/extensions/rollback/rollback_version.h`. They
-   don't say "rc": only the tag does.
+1. The versions are in `src/loader/loader_version.h` and in `<name>_version.h` of each extension. They don't say "rc":
+   only the tag does. `EXTENSIONS` in `release/make_release.sh` lists the extensions that a release has.
 2. `release/NOTES.md` and `release/README.txt` say what has been played and what hasn't. Never claim a test that nobody
    did. Candidates and the final release share these texts, so don't write anything that is only true for one of them.
    What is only for candidates goes in the marked part of `NOTES.md`.

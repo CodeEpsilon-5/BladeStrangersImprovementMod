@@ -28,7 +28,7 @@ The release files in this repository are not built on somebody's PC. For each re
 from the tagged commit with [release.yml](.github/workflows/release.yml), and GitHub signs an
 [artifact attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations) for them: a public
 record of the exact file, the repository, the commit and the workflow that made it. All three zips of a release have
-one, and so do the two DLLs in the player download.
+one, and so do the DLLs in the player download.
 
 To check a file, install the [GitHub CLI](https://cli.github.com), sign in with `gh auth login`, and run this in the
 folder with the file. Replace the file and the tag with yours:
@@ -66,17 +66,16 @@ The mod is `winmm.dll` and its extensions, and each has its own version:
 - **`bsim/extensions/bsim_rollback.dll`** is the rollback netcode, as an extension. Its version is in
   `src/extensions/rollback/rollback_version.h`. Other extensions go into the same folder.
 - **`bsim/extensions/bsim_display.dll`** has settings for the window: its size, its frame and its monitor. Its version is
-  in `src/extensions/display/display_version.h`. It is new, and not part of the releases yet.
+  in `src/extensions/display/display_version.h`.
 - **`bsim/extensions/bsim_drawing.dll`** makes the game wait less for the graphics driver. Its version is in
-  `src/extensions/drawing/drawing_version.h`. It isn't part of the releases yet either.
+  `src/extensions/drawing/drawing_version.h`.
 - **`bsim/extensions/bsim_training.dll`** has tools for training mode, such as hitboxes. Its version is in
-  `src/extensions/training/training_version.h`. It isn't part of the releases yet either.
+  `src/extensions/training/training_version.h`.
 - **`bsim/extensions/bsim_recorder.dll`** and **`bsim/extensions/bsim_viewer.dll`** write matches to files and play them.
-  Their versions are in `src/extensions/recorder/recorder_version.h` and `src/extensions/viewer/viewer_version.h`. They
-  aren't part of the releases yet either.
+  Their versions are in `src/extensions/recorder/recorder_version.h` and `src/extensions/viewer/viewer_version.h`.
 
-A release has the first two, and its tag names both, winmm.dll first: `v0.5.0+v0.5.0`. If only one of them changed, the other is
-the same file as before. `src/shared/bsim_extension.h` is the link between them. It has a version of its own, and any
+A release has all of them. Its tag names the first two, winmm.dll first: `v0.5.0+v0.5.0`. The others are in its notes.
+A DLL that didn't change is the same file as before. `src/shared/bsim_extension.h` is the link between them. It has a version of its own, and any
 two DLLs with the same one work together. If they don't, or the rollback is missing, the game runs without rollback and
 the menu says why. If the rollback is missing or Windows can't load it, for example because of an antivirus program, a
 message also says so before the game starts.
@@ -90,10 +89,10 @@ The source is sorted by the DLL it goes into:
 | `src/loader/` | `winmm.dll`: loads the mod, and everything that also works without rollback |
 | `src/extensions/rollback/` | `bsim_rollback.dll`: the rollback netcode |
 | `src/extensions/display/` | `bsim_display.dll`: size, frame and monitor of the game's window |
-| `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver. Not in the releases yet |
-| `src/extensions/training/` | `bsim_training.dll`: hitboxes, a frame meter and more for training mode. Not in the releases yet |
-| `src/extensions/recorder/` | `bsim_recorder.dll`: writes matches to replay files. Not in the releases yet |
-| `src/extensions/viewer/` | `bsim_viewer.dll`: plays replays, and lets a player take over. Not in the releases yet |
+| `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver |
+| `src/extensions/training/` | `bsim_training.dll`: hitboxes, a frame meter and more for training mode |
+| `src/extensions/recorder/` | `bsim_recorder.dll`: writes matches to replay files |
+| `src/extensions/viewer/` | `bsim_viewer.dll`: plays replays, and lets a player take over |
 | `src/shared/` | What more than one DLL uses. Each has its own copy of it |
 
 A new extension gets its own folder in `src/extensions/`. [docs/extensions.md](docs/extensions.md) is the guide for
@@ -116,7 +115,7 @@ writing one, and says what the loader can't do yet.
 | `load_check.*`, `box_data.h` | Log files that the game couldn't read, and incomplete hitbox data |
 | `frame_times.*`, `frame_times_sum.h` | Log where the time of slow frames goes |
 | `freeze.*`, `crash.*` | Log why the game stopped responding or crashed |
-| `dll_hash.*` | Logs the SHA-256 of both DLLs, to tell release candidates apart |
+| `dll_hash.*` | Logs the SHA-256 of the DLLs, to tell release candidates apart |
 | `hook_minhook.cpp`, `unhook.h` | Hooks functions of the game, and puts them back |
 | `probe.*`, `input_log.*` | Test builds: count calls to any game function by RVA, and log controller input |
 | `proxy/` | Passes the system's `winmm.dll` functions on (generated by `tools/gen_winmm_proxy.py`) |

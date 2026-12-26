@@ -3,7 +3,8 @@
 # Usage: release/check_release.sh <folder with the files> <tag>. Needs unzip, and the GitHub CLI with GH_REPO set.
 #
 # - The tag has to name the versions that the files have.
-# - A DLL whose version is already in a final release has to be the same file as there.
+# - winmm.dll or bsim_rollback.dll has to be the same file as in a final release that already has its version.
+# - So does every other DLL, compared with the last final release. Its version is only in the source package.
 # - A final release has to have the same DLLs as its last release candidate, so that players get what was tested.
 # Candidates of the same version can differ from each other.
 set -eu
@@ -51,12 +52,34 @@ released=$(awk -v start="$LOADER+" 'index($0, start) == 1 && !/-rc\./ { print; e
 released=$(awk -v end="+$ROLLBACK" 'substr($0, length($0) - length(end) + 1) == end { print; exit }' "$TMP/tags")
 [ -z "$released" ] || same_as bsim_rollback.dll "$released" "Raise its version."
 
+# The version of an extension, from the source package in a folder.
+version_in() {  # <folder> <tag> <name of the extension>
+    unzip -p "$1/$(name_of "$2")-source.zip" "*/src/extensions/$3/$3_version.h" 2> /dev/null |
+        sed -n 's/.*k[A-Za-z]*Version = "\(.*\)";/\1/p'
+}
+released=$(awk '!/-rc\./ { print; exit }' "$TMP/tags")
+if [ -n "$released" ]; then
+    gh release download "$released" --pattern "$(name_of "$released")-source.zip" --dir "$TMP/source"
+    for dll in "$TMP"/new/bsim_*.dll; do
+        name=$(basename "$dll" .dll)
+        name=${name#bsim_}
+        [ "$name" != rollback ] || continue
+        version=$(version_in "$FILES" "$TAG" "$name")
+        [ -n "$version" ] || fail "bsim_$name.dll has no version in the source package."
+        if [ "$version" = "$(version_in "$TMP/source" "$released" "$name")" ]; then
+            same_as "bsim_$name.dll" "$released" "Raise its version."
+        fi
+    done
+fi
+
 if [ "$TAG" = "$FINAL" ]; then
     number=$(awk -v start="$FINAL-rc." 'index($0, start) == 1 { print substr($0, length(start) + 1) }' "$TMP/tags" |
         sort -n | tail -n 1)
     [ -n "$number" ] || fail "$FINAL has no published release candidate. Test one first."
-    for dll in winmm.dll bsim_rollback.dll; do
-        same_as "$dll" "$FINAL-rc.$number" "Publish and test another candidate first."
+    for dll in "$TMP"/new/*.dll; do
+        same_as "$(basename "$dll")" "$FINAL-rc.$number" "Publish and test another candidate first."
     done
+    [ "$(ls "$TMP/new")" = "$(cd "$TMP/$FINAL-rc.$number" && ls ./*.dll | sed 's,^\./,,')" ] ||
+        fail "$FINAL-rc.$number has other DLLs. Publish and test another candidate first."
 fi
 echo "$TAG is fine."

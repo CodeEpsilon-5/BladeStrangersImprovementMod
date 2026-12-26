@@ -9,6 +9,10 @@ endorsed by the developers or the publisher of the game.
 - **Score, ping and rollback** on the screen during a match
 - **A menu** (F1) for input delay, the rollback limit and other settings, and to see who in the lobby has the mod
 - **Controllers** that keep working after you unplug them and plug them in again
+- **Training tools**, offline: hitboxes, a frame meter, pausing, and saving and loading the moment
+- **Replays** of versus matches, where you can take over a fighter
+- **Display settings**: more window sizes, a borderless window and a choice of monitor
+- **[Extensions](docs/extensions.md)**: DLLs that add more to the mod, which you can switch on and off
 
 [release/README.txt](release/README.txt) is the guide for players, with what has
 and hasn't been tested.
@@ -34,7 +38,7 @@ To check a file, install the [GitHub CLI](https://cli.github.com), sign in with 
 folder with the file. Replace the file and the tag with yours:
 
 ```sh
-gh attestation verify bsim-0.5.0-rollback-0.5.0.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.5.0+v0.5.0
+gh attestation verify bsim-0.6.1-rollback-0.5.2.zip -R CodeEpsilon-5/BladeStrangersImprovementMod --source-ref refs/tags/v0.6.1+v0.5.2
 ```
 
 For a mod that is already installed, use `winmm.dll` or `bsim/extensions/bsim_rollback.dll` instead of the zip. If the check fails,

@@ -61,6 +61,7 @@ struct Playback {
     std::array<Save, kSaves + 1> saves = {};
     size_t fighter = 0;
     int countdown = 0;
+    bool tick_first = false;            // before the countdown: one tick of the recording
     bool different = false;
 };
 Playback g_playback;
@@ -330,12 +331,30 @@ void Watch(void(__cdecl* run_tick)()) {
     }
 }
 
+// A load alone leaves things behind that only change in a tick: the hitboxes on the screen, and the sounds that began after
+// the save. So every way back also runs at least one tick, even if the fight stands still then.
+void SkipAtLeastOneTick(uint32_t time) {
+    if (InFight()) { g_playback.skip_to = std::max(time, Now() + 1); }
+}
+
 void BackToReplay() {
     if (!LoadFrom(kTakeoverSlot)) {
         Say("Can't go back from here");
         return;
     }
     g_playback.phase = Phase::kWatching;
+    SkipAtLeastOneTick(Now());
+}
+
+void CountDown(void(__cdecl* run_tick)()) {
+    FindDevice();
+    if (std::exchange(g_playback.tick_first, false)) {
+        // An extension that has paused the fight holds back the first tick of each frame, but not the others.
+        constexpr int kMostTries = 2;
+        const uint32_t before = Now();
+        for (int i = 0; i < kMostTries && InFight() && Now() == before; ++i) { RunTick(run_tick); }
+    }
+    if (--g_playback.countdown <= 0) { g_playback.phase = Phase::kTaken; }
 }
 
 void PlayTaken(void(__cdecl* run_tick)()) {
@@ -356,6 +375,7 @@ void Count() {
     constexpr int kCountdown = 3 * static_cast<int>(kSecond);
     g_playback.phase = Phase::kCountdown;
     g_playback.countdown = kCountdown;
+    g_playback.tick_first = true;  // the first time too, so that every try begins at the same moment
     g_playback.skip_to.reset();
 }
 
@@ -398,8 +418,7 @@ void GoBackTo(uint32_t time) {
         const auto best = std::ranges::max_element(saves, {}, usable);
         if (usable(*best) < 0) { break; }
         if (!LoadFrom(static_cast<size_t>(best - saves.begin()))) { continue; }  // it isn't used any more now
-        g_playback.skip_to.reset();
-        if (Now() < time) { g_playback.skip_to = time; }
+        SkipAtLeastOneTick(time);
         return;
     }
     Say(HasSlots() ? "Can't go back from here" : WhyNot(BsimSaveResult::kNoRollback));
@@ -529,9 +548,8 @@ void PlaybackTick(void(__cdecl* run_tick)()) {
             return;
         case Phase::kWatching: Watch(run_tick); break;
         case Phase::kCountdown:
-            FindDevice();
-            if (--g_playback.countdown <= 0) { g_playback.phase = Phase::kTaken; }
-            return;
+            CountDown(run_tick);
+            break;
         case Phase::kTaken: PlayTaken(run_tick); break;
     }
     if (CurrentBattleMode() == 0) { EndPlayback(); }  // the game goes to the main menu by itself

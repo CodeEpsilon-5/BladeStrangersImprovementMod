@@ -20,6 +20,8 @@ When the round is over, the replay goes on from where it was taken over. The too
 replays too, unless its setting "Also in replays" is off.
 
 Going back and taking over need the rollback extension, because it does the saves.
+Every way back also runs one tick, even while the fight stands still. Without it, the hitboxes would stay where they
+were, and sounds from later would play on until the fight goes on.
 
 ## Files
 
@@ -42,8 +44,8 @@ A change to the game or to the mod that changes how a fight plays out also makes
 A file can come from somebody else, so the viewer refuses it if something can't be right:
 
 - **Size:** at most 9 rounds, and at most an hour of inputs in the whole match. Equal inputs take no room in a file, so
-  without a limit a small file could fill the memory of the game. A longer match is still written, but the viewer doesn't
-  play it, and the log says so.
+  without a limit a small file could fill the memory of the game. A longer match is still written, but the viewer
+  doesn't play it, and the log says so.
 - **Round header:** every value that the game uses has to be one that a real match can have:
 
 | Place | What | Allowed |
@@ -123,6 +125,7 @@ both fighters' positions and their gauges with the recorded match.
   same in every tick. So did they after going back and on, at other speeds, during a pause, after a takeover, in both
   rounds, and after a restart of the game.
 - Taking over either fighter, taking over again, and going back after the round was over.
+- By hand: taking over with a real controller, and the keys of the viewer.
 - Files with mistakes in them, in `tests/replay_file_test.cpp`.
 
 Not tested: recording online matches between two PCs, and spectators in such a match. For that, switch "Record online

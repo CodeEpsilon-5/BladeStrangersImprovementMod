@@ -53,6 +53,7 @@ void WriteMatch() {
             static_cast<unsigned>(rounds[i].inputs[1].size()), static_cast<unsigned>(HashInputs(rounds[i])));
     }
     const Replay replay = {.version = g_core->loader_version, .online = g_match.online, .rounds = std::move(rounds)};
+    if (!UnpackReplay(PackReplay(replay))) { Log("recorder: the viewer won't take this match, because it is too long or has unknown settings"); }
     const std::optional<std::string> name = SaveReplay(ReplayFolder(g_core->ini_path), replay);
     Log("recorder: %s", name ? ("saved " + *name).c_str() : "the file couldn't be written");
 }

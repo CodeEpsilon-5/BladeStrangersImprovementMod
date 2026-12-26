@@ -1,6 +1,8 @@
 #include "replay_file.h"
 
 #include <algorithm>
+#include <bit>
+#include <cmath>
 #include <cstdio>
 #include <string_view>
 
@@ -9,8 +11,9 @@ namespace {
 
 constexpr std::string_view kMagic = "BSREPLAY";
 constexpr uint32_t kFormat = 1;
-constexpr uint32_t kMostRounds = 64;
-constexpr uint32_t kMostInputs = 60 * 60 * 60;  // an hour
+constexpr uint32_t kMostRounds = 9;  // the game's own code for spectators has room for so many
+// Of both fighters, in the whole match: an hour. Equal inputs take no room in a file, but each one does in memory, twice.
+constexpr uint32_t kMostInputs = 2 * 60 * 60 * 60;
 constexpr uint32_t kMostVersionBytes = 32;
 
 constexpr uint32_t kBits = 32, kByteBits = 8;
@@ -21,10 +24,37 @@ constexpr std::array<const char*, 18> kCharacters = {
     nullptr, "Solange", "Ali",         "Liongate", "Kawase", "Noko",         "Master", "Helen", "Emiko",
     "Curly", "Lina",    "ShovelKnight", "Quote",    "Isaac",  "Gunvolt",      "Sexy Kawase", "Pia", "Aban",
 };
-constexpr size_t kFirstCharacter = 0x21, kFighterSize = 0x18;  // in a round's header
+
+// What the game keeps in a round's header: docs/replays.md.
+enum HeaderPlace : uint8_t {
+    kKind = 0x00,
+    kStage = 0x01,
+    kRound = 0x02,
+    kRoundsToWin = 0x03,
+    kTimeSetting = 0x04,
+    kDamageSetting = 0x05,
+    kFirstPlayer = 0x06,  // the lower 4 bits
+    kLastRound = 0x07,
+    kIntroTicks = 0x08,
+    kRandomState = 0x10,
+    kFighters = 0x20,
+};
+enum FighterPlace : uint8_t {
+    kPlayedBy = 0x00,
+    kCharacter = 0x01,
+    kColor = 0x02,
+    kWins = 0x03,
+    kPosition = 0x08,
+    kGauges = 0x14,
+    kFighterSize = 0x18,
+};
+
+auto FighterHeader(const ReplayRound& round, size_t fighter) -> std::span<const uint8_t> {
+    return std::span(round.header).subspan(kFighters + (fighter * kFighterSize), kFighterSize);
+}
 
 auto CharacterOf(const ReplayRound& round, size_t fighter) -> const char* {
-    const size_t character = round.header[kFirstCharacter + (fighter * kFighterSize)];
+    const size_t character = FighterHeader(round, fighter)[kCharacter];
     return character < kCharacters.size() ? kCharacters[character] : nullptr;
 }
 
@@ -105,8 +135,10 @@ void PackInputs(Writer& writer, const std::vector<ReplayInput>& inputs) {
     }
 }
 
-auto UnpackInputs(Reader& reader, std::vector<ReplayInput>& inputs) -> bool {
-    const uint32_t count = reader.Count(kMostInputs);
+// `room` is for how many inputs there still is room in this match.
+auto UnpackInputs(Reader& reader, std::vector<ReplayInput>& inputs, uint32_t& room) -> bool {
+    const uint32_t count = reader.Count(room);
+    room -= count;
     while (reader.good() && inputs.size() < count) {
         const uint32_t equal = reader.Count(count - static_cast<uint32_t>(inputs.size()));
         ReplayInput input;
@@ -122,22 +154,70 @@ auto UnpackInputs(Reader& reader, std::vector<ReplayInput>& inputs) -> bool {
     return reader.good() && (inputs.empty() || !inputs.back().more);
 }
 
-auto UnpackRound(Reader& reader) -> std::optional<ReplayRound> {
+auto FighterMakesSense(const ReplayRound& round, size_t fighter) -> bool {
+    constexpr uint8_t kMostPlayedBy = 2;  // the computer
+    constexpr uint8_t kMostColor = 7;
+    constexpr uint32_t kMostGauge = 3000;
+    constexpr float kFarthest = 100;  // they start at 1.5, and no stage is wider than this
+    const std::span<const uint8_t> header = FighterHeader(round, fighter);
+    if (CharacterOf(round, fighter) == nullptr || header[kPlayedBy] > kMostPlayedBy || header[kColor] > kMostColor ||
+        header[kWins] >= round.header[kRoundsToWin]) {
+        return false;
+    }
+    Reader position(header.subspan(kPosition, 3 * sizeof(float)));
+    for (int i = 0; i < 3; ++i) {
+        const auto place = std::bit_cast<float>(position.Number());
+        if (!std::isfinite(place) || std::abs(place) > kFarthest) { return false; }
+    }
+    const uint32_t gauges = Reader(header.subspan(kGauges)).Number();  // two of 16 bits
+    constexpr uint32_t kHalf = 16;
+    constexpr uint32_t kLowHalf = 0xFFFF;
+    return (gauges & kLowHalf) <= kMostGauge && (gauges >> kHalf) <= kMostGauge;
+}
+
+// The game looks most of these numbers up in tables without checking them.
+auto HeaderMakesSense(const ReplayRound& round) -> bool {
+    constexpr std::array<uint8_t, 4> kKinds = {5, 0xB, 0xC, 0xD};  // versus, ranked, room, casual
+    constexpr uint8_t kMostStage = 18;
+    constexpr uint8_t kMostRoundsToWin = 5;
+    constexpr uint8_t kMostTimeSetting = 3;
+    constexpr uint8_t kMostDamageSetting = 4;
+    constexpr uint8_t kPlayerBits = 0xF;
+    constexpr uint8_t kNoFirstPlayer = 2;
+    constexpr uint32_t kMostIntroTicks = 60 * 60;
+    const auto& header = round.header;
+    const auto between = [&](HeaderPlace place, uint8_t lowest, uint8_t highest) -> bool {
+        return header[place] >= lowest && header[place] <= highest;
+    };
+    if (std::ranges::find(kKinds, header[kKind]) == kKinds.end() || !between(kStage, 1, kMostStage) ||
+        !between(kRound, 0, kMostRounds - 1) || !between(kRoundsToWin, 1, kMostRoundsToWin) ||
+        !between(kTimeSetting, 0, kMostTimeSetting) || !between(kDamageSetting, 0, kMostDamageSetting) ||
+        (header[kFirstPlayer] & kPlayerBits) > kNoFirstPlayer || !between(kLastRound, 0, 1)) {
+        return false;
+    }
+    const uint32_t intro = Reader(std::span(header).subspan(kIntroTicks)).Number();
+    if (intro > kMostIntroTicks && intro != UINT32_MAX) { return false; }
+    // Random numbers that start from only zeros stay zero.
+    const auto random_state = std::span(header).subspan(kRandomState, kFighters - kRandomState);
+    if (std::ranges::all_of(random_state, [](uint8_t byte) -> bool { return byte == 0; })) { return false; }
+    return FighterMakesSense(round, 0) && FighterMakesSense(round, 1);
+}
+
+auto UnpackRound(Reader& reader, uint32_t& room) -> std::optional<ReplayRound> {
     ReplayRound round;
     std::ranges::copy(reader.Bytes(round.header.size()), round.header.begin());
+    if (!reader.good() || !HeaderMakesSense(round)) { return std::nullopt; }
     for (auto& values : round.unset) {
         for (uint32_t& value : values) { value = reader.Number(); }
     }
     for (std::vector<ReplayInput>& inputs : round.inputs) {
-        if (!UnpackInputs(reader, inputs)) { return std::nullopt; }
+        if (!UnpackInputs(reader, inputs, room)) { return std::nullopt; }
     }
     const uint32_t checks = reader.Count(kMostInputs);
     for (uint32_t i = 0; i < checks && reader.good(); ++i) {
         const uint32_t input = reader.Number();
+        if (!round.checks.empty() && input <= round.checks.back().input) { return std::nullopt; }
         round.checks.push_back({.input = input, .hash = reader.Number()});
-    }
-    for (size_t i = 0; i < kReplayFighters; ++i) {
-        if (CharacterOf(round, i) == nullptr) { return std::nullopt; }
     }
     if (!reader.good()) { return std::nullopt; }
     return round;
@@ -191,12 +271,14 @@ auto UnpackReplay(std::span<const uint8_t> bytes) -> std::optional<Replay> {
     if (reader.Number() != kFormat || reader.Number() != HashBytes(reader.rest())) { return std::nullopt; }
     Replay replay;
     for (const uint8_t letter : reader.Bytes(reader.Count(kMostVersionBytes))) {
+        if (letter < ' ' || letter > '~') { return std::nullopt; }  // it goes into the log
         replay.version.push_back(static_cast<char>(letter));
     }
     replay.online = reader.Number() != 0;
     const uint32_t rounds = reader.Count(kMostRounds);
+    uint32_t room = kMostInputs;
     for (uint32_t i = 0; i < rounds; ++i) {
-        std::optional<ReplayRound> round = UnpackRound(reader);
+        std::optional<ReplayRound> round = UnpackRound(reader, room);
         if (!round) { return std::nullopt; }
         replay.rounds.push_back(std::move(*round));
     }

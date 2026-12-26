@@ -25,8 +25,7 @@ Going back and taking over need the rollback extension, because it does the save
 
 They are in `bsim\replays`, named after the time, the fighters and the length, and can be renamed, moved and deleted.
 A match is written when it is over. If somebody leaves early, the rounds before that are kept.
-`src/shared/replay_file.h` reads and writes the format. Nothing in a file is trusted, because it can come from
-somebody else.
+`src/shared/replay_file.h` reads and writes the format.
 
 A file has, for each round:
 
@@ -39,6 +38,35 @@ A file has, for each round:
   that a rollback corrects later
 
 A change to the game or to the mod that changes how a fight plays out also makes older replays go another way.
+
+A file can come from somebody else, so the viewer refuses it if something can't be right:
+
+- **Size:** at most 9 rounds, and at most an hour of inputs in the whole match. Equal inputs take no room in a file, so
+  without a limit a small file could fill the memory of the game. A longer match is still written, but the viewer doesn't
+  play it, and the log says so.
+- **Round header:** every value that the game uses has to be one that a real match can have:
+
+| Place | What | Allowed |
+|---|---|---|
+| `+0x00` | Kind of fight | 5 versus, 11 ranked, 12 room, 13 casual |
+| `+0x01` | Stage, in the table at `0x5BD060` | 1 to 18. 19 to 21 are leftover test stages |
+| `+0x02` | Round, from 0 | up to 8 |
+| `+0x03` | Rounds to win | 1 to 5 |
+| `+0x04`, `+0x05` | Settings for time and damage | 0 to 3, 0 to 4 |
+| `+0x06` | Lower 4 bits: which player came first, 2 for none | 0 to 2 |
+| `+0x07` | Whether this is the last round, whoever wins it | 0, 1 |
+| `+0x08` | Ticks until the intro was over, or -1 | up to 3600 |
+| `+0x10` | State of the fight's random numbers, 16 bytes | not all 0 |
+| `+0x20`, `+0x38` | For each fighter: who plays | 0 and 1 a player, 2 the computer |
+| ... `+0x01` | Character | 1 to 17 |
+| ... `+0x02` | Color | 0 to 7 |
+| ... `+0x03` | Rounds won | fewer than needed to win |
+| ... `+0x08` | Position, 3 floats | -100 to 100 |
+| ... `+0x14` | Two gauges of 16 bits | up to 3000 |
+
+The meaning of `+0x05`, `+0x06` and the second gauge is a guess. The limits are from the game's code, except for the
+rounds to win, the intro, the position and the second gauge, which are generous guesses. The values that the game leaves
+unset aren't checked, because in a real match they can be anything as well.
 
 ## How the game does it
 
@@ -95,6 +123,7 @@ both fighters' positions and their gauges with the recorded match.
   same in every tick. So did they after going back and on, at other speeds, during a pause, after a takeover, in both
   rounds, and after a restart of the game.
 - Taking over either fighter, taking over again, and going back after the round was over.
+- Files with mistakes in them, in `tests/replay_file_test.cpp`.
 
 Not tested: recording online matches between two PCs, and spectators in such a match. For that, switch "Record online
 matches" on for both players, play with some lag and also a rematch, and compare the lines `recorder: round` in both

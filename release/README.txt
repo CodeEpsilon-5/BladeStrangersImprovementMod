@@ -16,14 +16,16 @@ WHAT IT DOES
 - Lets both players choose a rematch after a room or casual match. No rematch is offered while someone watches.
 - Shows your score against the other player above the health bars, as "wins (matches)", and the ping and
   rollback at the bottom of the screen.
-- Adds a menu (F1) with the netplay settings, and shows who in your lobby has the mod.
+- Adds a menu (F1) with the netplay settings, and shows who in your lobby has the mod. Drag an edge or a corner of its
+  window to resize it.
 - Brings a controller back when you unplug it and plug it in again.
 - Shows hitboxes and a frame meter in training mode, and can pause, save and load there.
 - Records versus matches, and plays them back. You can take over a fighter in a replay.
 - Has more sizes for the window, a borderless window, and a choice of monitor.
 
-The mod used to be called BSRollback. Its settings and log files still have that name. Rollback and
-rematches need this version on both sides: they don't work together with versions before 0.4.3.
+The mod used to be called BSRollback. Its settings and log files still have that name.
+
+Players with different versions can still use rollback and rematches together, if both have 0.4.3 or later.
 
 
 INSTALL
@@ -102,7 +104,8 @@ PLAY ONLINE
 - With a ping above about 250 ms, the match gets slower with the default delay, because the game has to wait for
   the other player's inputs. No setting makes a match over such a distance feel smooth. A higher delay means
   less waiting, but anything above 3 frames feels bad to play.
-- Rollback limit: how many frames the game may go back, 7 at most. It applies from the next round.
+- Rollback limit: how many frames the game may run ahead of the other player's inputs, 7 at most. It applies
+  from the next round.
 - "Use rollback online" turns the rollback off and on again from the next round.
 - Others in a room can watch.
 
@@ -130,29 +133,14 @@ Steam Deck drew about 41 frames per second instead of 60. The game is slow there
 of about 45 ms. In one of them, the two games differed during the intro. The other rounds had no desync. On the way
 back to the room after the last one, the game crashed, see below.
 
-Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
-(six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the
-game crashed on the Windows PC. Versions 0.4.7, 0.4.5 and 0.4.3 were played without a desync or a crash, the last
-two with a Windows PC with Intel graphics at 30 to 40 ms. Before that, a test build was played by three people on
-Linux, with one of them watching each round.
-
-Version 0.5.0 has a fix for that crash. It is a bug of the game itself: it could happen when both players left a
-match at almost the same time.
-
-New since 0.5.0:
-- Extensions besides the rollback, and switching them on and off.
-- The training tools, replays, display settings and faster drawing. See "Extensions" above.
-- The window of the menu can be resized: drag an edge or a corner. If its tabs don't fit, they scroll with the
-  arrows or the mouse wheel.
-- A message when the game starts if the rollback is missing or can't be loaded.
-- The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
-- If the game runs slowly, the log says where the time of the frames goes.
-- A fix for a crash after an online match, on the way back to the room. See "Known problems" below.
+Versions 0.4.3, 0.4.5, 0.4.7 and 0.4.8 were played online between Windows and Linux PCs without a desync, the first
+two with Intel graphics on Windows. After a match with 0.4.8, the game crashed on the Windows PC. That is a bug of
+the game itself, which could happen when both players left a match at almost the same time. Version 0.5.0 has a fix.
+Before that, a test build was played by three people on Linux, with one of them watching each round.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.
-- Slower PCs. They may stutter during rollbacks. The game has 16.7 ms for each frame. The slowest one on
-  Windows took 8.3 ms with version 0.4.8, but 16.9 ms with earlier ones.
+- Slower PCs. They may stutter during rollbacks.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.
 - Two spectators at the same time.

@@ -37,9 +37,9 @@ The game runs 60 ticks per second. Each frame has **16.7 ms** for the game's tic
 
 | What | Target |
 |---|---|
-| Any frame, also with the longest rollback (7 ticks) | Under 16.7 ms on every PC that runs the game smoothly without the mod |
+| Any frame, also with the longest rollback | Under 16.7 ms on every PC that runs the game smoothly without the mod |
 | A tick with a rollback, on our Linux test PC | About 2 ms, so that a PC at the minimum could keep up |
-| An extension, for each tick | Under 0.1 ms on a fast PC. A rollback runs up to 8 ticks in one frame, so hooks inside the tick count up to 8 times. `around_tick` counts once |
+| An extension, for each tick | Under 0.1 ms on a fast PC. Hooks inside the tick count again for every replayed tick, `around_tick` counts once |
 | Memory for the rollback | No more than now, about 200 MB |
 | Processor | Nothing newer than SSE3, which a Core Duo has |
 | Graphics | Nothing newer than OpenGL 3.1 |
@@ -47,6 +47,10 @@ The game runs 60 ticks per second. Each frame has **16.7 ms** for the game's tic
 The 2 ms are an estimate. In PassMark's single-thread test, our Linux test PC is about 4 times faster than a Core 2 Duo
 and 5 times faster than a Core Duo, both at 2.0 GHz. There, the game alone would need about 6 ms per frame, which leaves
 about 10 ms for a rollback. Memory-heavy work can differ more than that.
+
+A rollback can replay more ticks than the limit of 7 in the menu. That limit is for how far the game runs ahead of the
+other player's inputs. Only every few ticks are saved, so going back starts from the save before the wrong tick, and the
+ticks in between run again too. The longest rollbacks in our logs replayed 15 or 16 ticks.
 
 ## Measured
 

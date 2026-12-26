@@ -1,6 +1,6 @@
 # Writing an extension
 
-An extension is a 32-bit DLL that `winmm.dll` loads into the game. The rollback, `bsim_rollback.dll`, is the first one.
+An extension is a 32-bit DLL that `winmm.dll` loads into the game, like the rollback, `bsim_rollback.dll`.
 This guide says how an extension is built up and what it can use.
 [bsim_extension.h](../src/shared/bsim_extension.h) is the interface itself. If the two differ, the header is right, and
 please report it.
@@ -32,7 +32,7 @@ Planned parts can still change.
 | Code that `winmm.dll` and extensions both use | `src/shared/` |
 | The loader's side: checking the file, loading, settings, menu | `src/loader/extension_file.h`, `extensions.*`, `menu.*` |
 | The rollback's side, as a real example | `src/extensions/rollback/rollback_main.cpp`, `rollback_link.*` |
-| A small example, with dropdown lists | `src/extensions/display/` |
+| Smaller examples | `src/extensions/display/` has dropdown lists, `src/extensions/viewer/` a list that changes and slots |
 
 An extension never includes anything from `src/loader/` or from another extension. Each DLL gets its own copy of the
 code in `src/shared/`, so that code can't hold state that they would have to share.
@@ -323,11 +323,11 @@ have to call it exactly once every time.
 
 ### Performance
 
-A frame has 16.7 ms for the game, the mod and drawing together, and a rollback runs up to 8 ticks in one frame. So it
-matters where your code runs:
+A frame has 16.7 ms for the game, the mod and drawing together, and with a long rollback, about 16 ticks run in one frame.
+So it matters where your code runs:
 
 - **`around_tick`** runs once per frame, also during a rollback.
-- **A hook inside the tick** runs again for each replayed tick, so up to 8 times in one frame.
+- **A hook inside the tick** runs again for each replayed tick, so up to about 16 times in one frame.
 
 Aim for under 0.1 ms per tick for the whole extension on a fast PC. Don't allocate memory, write to the log or read files
 on every tick. [performance.md](performance.md) has the targets, and what we measured so far.
@@ -436,11 +436,14 @@ i686-w64-mingw32-g++ -std=c++20 -O2 -shared -static -Isrc/shared example.cpp -o 
 For an extension in this repository:
 
 1. Put its files in `src/extensions/<name>/`.
-2. In `CMakeLists.txt`, add a library for it like `bsim_rollback`, and add its name to both `foreach(dll ...)` lists.
-   The second one is for the lint.
-3. Give it a version of its own, in a header like
-   [rollback_version.h](../src/extensions/rollback/rollback_version.h).
-4. If players should get it, add the DLL to `release/make_release.sh` and `release/check_release.sh`.
+2. In `CMakeLists.txt`, add a library for it like `bsim_display`. Add its name to the `set_target_properties` that puts the
+   extensions into `bsim/extensions`, and to both `foreach(dll ...)` lists with all the DLLs. The second one is for the
+   lint.
+3. Give it a version of its own in `<name>_version.h`, like
+   [display_version.h](../src/extensions/display/display_version.h). The release scripts read it there.
+4. If players should get it, add its name to `EXTENSIONS` in `release/make_release.sh`, and describe it in
+   `release/README.txt` and `release/NOTES.md`.
+5. Add it to the tables in [README.md](../README.md#layout) and [AGENTS.md](../AGENTS.md#compatibility-between-versions).
 
 ## Versions of the interface
 
@@ -456,5 +459,5 @@ the log and the menu. Interface 1 was only in version 0.5.0, for the rollback.
 A new number means that every extension has to be built again, so avoid it if a new field will do.
 
 Any change to the interface has to update this guide in the same commit: the tables, the example and, if it went up, the
-number at the top. `tests/extension_guide_test.sh` checks the number and that the example still compiles, but not the
-rest.
+number at the top. `tests/extension_guide_test.sh` checks the number, the links inside this guide and that the example
+still compiles, but not the rest.

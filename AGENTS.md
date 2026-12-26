@@ -58,7 +58,7 @@ tests/extension_guide_test.sh  # the example in docs/extensions.md still compile
 ```
 
 `tests/spectators_test.sh` and `tests/loader_test.sh` need a decrypted `game.exe`, which most people don't have. Say so
-if you skip them. The second one loads both DLLs under Wine, and also needs Xvfb. Run it after changes to what happens
+if you skip them. The second one loads all the DLLs under Wine, and also needs Xvfb. Run it after changes to what happens
 at the start, to the link between the DLLs, or to the menu. `tests/hud_preview.cpp` and `tests/rematch_preview.cpp` draw
 parts of the screen to a file.
 
@@ -108,8 +108,9 @@ There are ten numbers. Raise only the ones that a change needs:
 | `kProtocol` | `src/extensions/rollback/rollback_version.h` | two players can't use rollback together any more |
 | `kRematchProtocol` | `src/loader/loader_version.h` | the messages about rematches change |
 
-A change to the compiler, the build options or a file in `BOTH_SOURCES` changes all DLLs, so raise all their versions. The
-release workflow stops if a DLL changed but kept its version.
+A change to the compiler, the build options or `src/shared/log.cpp` changes all DLLs, so raise all their versions. For the
+rest of `src/shared/`, `CMakeLists.txt` and the includes say which DLLs have a file. The release workflow stops if a DLL
+changed but kept its version.
 
 Two players can only use rollback together if `kProtocol` is the same for both. Raise it whenever the network messages
 change, also through an update of GekkoNet, or anything that changes how the fight plays out. That includes what goes
@@ -130,10 +131,10 @@ Only the maintainer makes releases. Don't push tags or publish anything unless t
 2. `release/NOTES.md` and `release/README.txt` say what has been played and what hasn't. Never claim a test that nobody
    did. Candidates and the final release share these texts, so don't write anything that is only true for one of them.
    What is only for candidates goes in the marked part of `NOTES.md`.
-3. Each version starts as a release candidate, with a tag like `v0.5.0+v0.5.1-rc.1`: winmm.dll first, then the rollback.
+3. Each version starts as a release candidate, with a tag like `v0.6.1+v0.5.2-rc.1`: winmm.dll first, then the rollback.
    After a fix, the next one is `-rc.2`, with the same versions.
 4. When a candidate was played without problems, update the texts and tag the final release without the suffix:
-   `v0.5.0+v0.5.1`. Its DLLs have to be the same files as in the last candidate, so change nothing that ends up in them.
+   `v0.6.1+v0.5.2`. Its DLLs have to be the same files as in the last candidate, so change nothing that ends up in them.
 
 Each tag starts `.github/workflows/release.yml`. It builds twice, stops if the files differ, checks them with
 `release/check_release.sh`, signs them with a GitHub artifact attestation and makes a draft release. For a candidate,

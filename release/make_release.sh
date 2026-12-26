@@ -13,7 +13,12 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
 VERSION=$(sed -n 's/.*kLoaderVersion = "\(.*\)";/\1/p' "$ROOT/src/loader/loader_version.h")
-ROLLBACK=$(sed -n 's/.*kRollbackVersion = "\(.*\)";/\1/p' "$ROOT/src/extensions/rollback/rollback_version.h")
+# Each has its DLL in bsim/extensions, and its version in <name>_version.h.
+EXTENSIONS="rollback display drawing training recorder viewer"
+version_of() {
+    sed -n 's/.*k[A-Za-z]*Version = "\(.*\)";/\1/p' "$ROOT/src/extensions/$1/$1_version.h"
+}
+ROLLBACK=$(version_of rollback)
 CANDIDATE=${2:-}
 case $CANDIDATE in
     "" | rc.[1-9]*) ;;
@@ -79,7 +84,7 @@ grep -A5 "warning:" "$TMP/build.log" || true
 DL=$TMP/$NAME
 SYM=$TMP/$NAME-symbols
 mkdir -p "$DL/bsim/extensions" "$SYM"
-for dll in winmm.dll bsim/extensions/bsim_rollback.dll; do
+for dll in winmm.dll $(printf 'bsim/extensions/bsim_%s.dll ' $EXTENSIONS); do
     i686-w64-mingw32-objcopy --only-keep-debug "build/$dll" "$SYM/$(basename "$dll").debug"
     i686-w64-mingw32-strip -o "$DL/$dll" "build/$dll"
 done
@@ -101,8 +106,14 @@ hash_of() {
     sha256sum "$DL/$1" | cut -d ' ' -f 1
 }
 cd "$SRC"
+{
+    echo "| \`winmm.dll\` | $VERSION | \`$(hash_of winmm.dll)\` |"
+    for name in $EXTENSIONS; do
+        echo "| \`bsim_$name.dll\` | $(version_of "$name") | \`$(hash_of "bsim/extensions/bsim_$name.dll")\` |"
+    done
+} > "$TMP/dlls"
 fill_in release/NOTES.md |
-    sed "s/@WINMM_HASH@/$(hash_of winmm.dll)/; s/@ROLLBACK_HASH@/$(hash_of bsim/extensions/bsim_rollback.dll)/" |
+    sed -e "/^@DLLS@$/{r $TMP/dlls" -e 'd;}' |
     if [ -n "$CANDIDATE" ]; then
         sed '/^<!-- candidate/d; /^candidate -->/d'
     else

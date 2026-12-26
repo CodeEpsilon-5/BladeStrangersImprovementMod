@@ -18,6 +18,9 @@ WHAT IT DOES
   rollback at the bottom of the screen.
 - Adds a menu (F1) with the netplay settings, and shows who in your lobby has the mod.
 - Brings a controller back when you unplug it and plug it in again.
+- Shows hitboxes and a frame meter in training mode, and can pause, save and load there.
+- Records versus matches, and plays them back. You can take over a fighter in a replay.
+- Has more sizes for the window, a borderless window, and a choice of monitor.
 
 The mod used to be called BSRollback. Its settings and log files still have that name. Rollback and
 rematches need this version on both sides: they don't work together with versions before 0.4.3.
@@ -63,7 +66,21 @@ What to do:
 
 EXTENSIONS
 
-Extensions are DLLs that add something to the mod. The rollback is one of them. To add another one, put it into
+Extensions are DLLs that add something to the mod. These are part of it:
+
+- bsim_rollback.dll: the rollback.
+- bsim_training.dll: tools for training mode, offline only. Insert saves the moment and Delete goes back to it. Home
+  pauses, and End goes one frame ahead. Page Up shows the hitboxes, and Page Down the frame meter.
+- bsim_recorder.dll: writes local versus matches to bsim\replays. It does so unless you switch it off. Recording
+  online matches is experimental and has to be switched on.
+- bsim_viewer.dll: plays those replays. F2 plays the newest one, from the main menu or the character select, and the
+  menu has a list. 1 and 2 take over a fighter, 3 goes back to the replay, and 4 tries again. 5 and 6 change the
+  speed, 7 and 8 go 5 seconds back or on, and 9 and 0 go to another round.
+- bsim_display.dll: the size, frame and monitor of the window. It changes nothing until you choose something.
+- bsim_drawing.dll: makes the game wait less for the graphics driver, which can make it faster. If something on the
+  screen looks wrong, switch this one off first.
+
+If you don't want one, switch it off or delete its DLL. To add another one, put it into
 bsim\extensions and start the game. The Extensions tab of the menu (F1) lists them, says why one wasn't loaded, and
 switches them on and off. Some need a restart of the game for that. During an online match, a switch waits until the
 match is over.
@@ -92,12 +109,16 @@ WHAT HAS BEEN TESTED
 The page of each release says how it was tested:
 https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases
 
-This version hasn't been played online yet.
+This version hasn't been played online yet. Replays and takeover were tried offline on one PC, and compared with the
+recorded matches. The display settings, the hitboxes in other window shapes and the save slots for extensions
+haven't been confirmed in the game.
 
 Version 0.5.0 was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
 (seven rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The
 Steam Deck drew about 41 frames per second instead of 60. The game is slow there without the mod too, with about
-45 in training mode. It wasn't played on Windows before its release.
+45 in training mode. A candidate of 0.5.0 was also played on a Windows PC with NVIDIA graphics: 14 rounds at a ping
+of about 45 ms. In one of them, the two games differed during the intro. The other rounds had no desync. On the way
+back to the room after the last one, the game crashed, see below.
 
 Version 0.4.8 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: three matches
 (six rounds) with rollback and two rematches, at a ping of about 95 ms, without a desync. After the last match, the
@@ -110,11 +131,13 @@ match at almost the same time.
 
 New since 0.5.0:
 - Extensions besides the rollback, and switching them on and off.
+- The training tools, replays, display settings and faster drawing. See "Extensions" above.
 - A message when the game starts if the rollback is missing or can't be loaded.
 - The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
 - If the game runs slowly, the log says where the time of the frames goes.
 - A fix for a crash after an online match, on the way back to the room. It was seen once, on Windows, with a
-  0.5.0 candidate. Rollback could make the game delete the match's data too early. The fix hasn't been played yet.
+  0.5.0 candidate. Rollback could make the game delete the match's data too early. The fix hasn't been confirmed
+  in a match yet.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.
@@ -124,18 +147,22 @@ Nobody has tested these with any version, as far as we know:
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.
 - Two spectators at the same time.
+- Recording online matches between two PCs, also with a rematch or with spectators.
 
 Known problems:
-- With 0.5.0 on another Linux PC, the game crashed once at the start of a round, before rollback began. The likely cause is
-  a damaged game file, because Steam then replaced files there. If this happens to you, right-click the game in
-  Steam > Properties > Installed Files, and verify the files.
-- With 0.5.0 on a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part of the mod,
-  but that isn't certain yet. See "If an antivirus program removes or blocks the mod" above.
+- A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.
+- The names of the menu's tabs are cut off, because there are more of them now.
+- With 0.5.0, the two games once differed during the intro of a round. The cause isn't known.
+- With 0.5.0 on another Linux PC, the game crashed once at the start of a round, before rollback began. The
+  likely cause is a damaged game file, because Steam then replaced files there. If this happens to you,
+  right-click the game in Steam > Properties > Installed Files, and verify the files.
+- With 0.5.0 on a Windows PC, the game crashed once as it started. An antivirus program may have blocked a part
+  of the mod, but that isn't certain yet. See "If an antivirus program removes or blocks the mod" above.
 - With an early test build, the game once froze on the room screen after opening Room Info. The cause isn't
   known.
 - A match followed by a rematch skips the result screen, so the game's own win and loss records
   probably don't count it.
-- A saved replay only holds the last match of a series of rematches.
+- A replay saved by the game itself only holds the last match of a series of rematches.
 
 
 REPORT A PROBLEM

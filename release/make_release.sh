@@ -46,7 +46,7 @@ cd "$ROOT"
 cp -r CMakeLists.txt LICENSE LICENSE-EXCEPTION.txt LICENSES.txt README.md AGENTS.md CLAUDE.md bsrollback.ini \
     .gitignore .clang-tidy .github cheat-table cmake release src tests "$SRC/"
 mkdir "$SRC/docs" "$SRC/tools"
-cp docs/rematch.md docs/extensions.md docs/performance.md docs/training.md "$SRC/docs/"
+cp docs/rematch.md docs/extensions.md docs/performance.md docs/replays.md docs/training.md "$SRC/docs/"
 cp tools/gen_winmm_proxy.py tools/winmm_exports.txt tools/lint.py "$SRC/tools/"
 
 # The libraries at the pinned versions, only the parts that are built. In a source package they are

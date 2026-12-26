@@ -71,6 +71,9 @@ The mod is `winmm.dll` and its extensions, and each has its own version:
   `src/extensions/drawing/drawing_version.h`. It isn't part of the releases yet either.
 - **`bsim/extensions/bsim_training.dll`** has tools for training mode, such as hitboxes. Its version is in
   `src/extensions/training/training_version.h`. It isn't part of the releases yet either.
+- **`bsim/extensions/bsim_recorder.dll`** and **`bsim/extensions/bsim_viewer.dll`** write matches to files and play them.
+  Their versions are in `src/extensions/recorder/recorder_version.h` and `src/extensions/viewer/viewer_version.h`. They
+  aren't part of the releases yet either.
 
 A release has the first two, and its tag names both, winmm.dll first: `v0.5.0+v0.5.0`. If only one of them changed, the other is
 the same file as before. `src/shared/bsim_extension.h` is the link between them. It has a version of its own, and any
@@ -89,6 +92,8 @@ The source is sorted by the DLL it goes into:
 | `src/extensions/display/` | `bsim_display.dll`: size, frame and monitor of the game's window |
 | `src/extensions/drawing/` | `bsim_drawing.dll`: less waiting for the graphics driver. Not in the releases yet |
 | `src/extensions/training/` | `bsim_training.dll`: hitboxes, a frame meter and more for training mode. Not in the releases yet |
+| `src/extensions/recorder/` | `bsim_recorder.dll`: writes matches to replay files. Not in the releases yet |
+| `src/extensions/viewer/` | `bsim_viewer.dll`: plays replays, and lets a player take over. Not in the releases yet |
 | `src/shared/` | What more than one DLL uses. Each has its own copy of it |
 
 A new extension gets its own folder in `src/extensions/`. [docs/extensions.md](docs/extensions.md) is the guide for
@@ -153,8 +158,21 @@ writing one, and says what the loader can't do yet.
 | `training_main.cpp` | Entry of `bsim_training.dll`, its settings, saving, loading and pausing |
 | `boxes.*`, `fighters.*` | The hitboxes that the game compares, and the fighters |
 | `frame_meter.h` | Counts frames: startup, active, recovery, advantage |
-| `overlay.*`, `canvas.*` | Draws both over the finished frame, with Dear ImGui and in the menu's font |
+| `overlay.*` | Draws both over the finished frame, with Dear ImGui and in the menu's font |
 | `devices.*`, `keys.*` | The game's buttons during a save, a load and a pause, and the keys of the tools |
+
+**`src/extensions/recorder/`**
+
+| File | What |
+|---|---|
+| `recorder_main.cpp` | All of `bsim_recorder.dll`: switches the game's recorder on, copies its rounds and writes the files |
+
+**`src/extensions/viewer/`**
+
+| File | What |
+|---|---|
+| `viewer_main.cpp` | Entry of `bsim_viewer.dll`, its list, its keys and what it shows on the screen |
+| `playback.*` | Plays a replay, moves through it, and lets the player take over |
 
 **`src/shared/`**
 
@@ -164,6 +182,9 @@ writing one, and says what the loader can't do yet.
 | `addresses.h`, `pointer.h`, `rtti.*` | Known game addresses (RVAs), and safe ways to use them |
 | `hook.h`, `iat.h` | Hook a function of the game, or one that it imports |
 | `log.*` | Writes to `bsrollback.log` |
+| `canvas.*`, `key.*` | Rectangles and text over the finished frame, and keys, for extensions |
+| `replay_file.*`, `replay_folder.*` | A match as a file, and the folder with these files |
+| `replay_game.*` | The game's own recorder and player of matches |
 | `match_session.*` | Who fights and who watches in the current online match |
 
 **The rest**
@@ -176,6 +197,7 @@ writing one, and says what the loader can't do yet.
 | `docs/extensions.md` | How to write an extension |
 | `docs/performance.md` | How fast the mod should be, down to the game's minimum system requirements, and what we measured |
 | `docs/training.md` | What the training extension shows, and how it knows |
+| `docs/replays.md` | How replays work, and what the game itself does for them |
 | `docs/rematch.md` | How the rematch and the score work |
 | `cheat-table/` | A Cheat Engine table for modders, and the script that makes it |
 | `LICENSES.txt` | Licenses of the libraries in the DLLs; goes into every download |

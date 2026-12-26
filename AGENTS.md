@@ -52,6 +52,7 @@ g++ -m32 -std=c++20 $FOLDERS tests/network_memory_test.cpp src/extensions/rollba
     /tmp/bsim_test
 g++ -m32 -std=c++20 $FOLDERS tests/shared_state_test.cpp src/extensions/rollback/shared_state.cpp -o /tmp/bsim_test &&
     /tmp/bsim_test
+g++ -std=c++20 -Isrc/shared tests/replay_file_test.cpp src/shared/replay_file.cpp -o /tmp/bsim_test && /tmp/bsim_test
 g++ -std=c++20 -Isrc/extensions/display tests/window_place_test.cpp -o /tmp/bsim_test && /tmp/bsim_test
 tests/extension_guide_test.sh  # the example in docs/extensions.md still compiles; needs mingw-w64
 ```
@@ -92,7 +93,7 @@ difference between the two is a desync.
 
 ## Compatibility between versions
 
-There are eight numbers. Raise only the ones that a change needs:
+There are ten numbers. Raise only the ones that a change needs:
 
 | Number | Where | Raise it when |
 |---|---|---|
@@ -101,6 +102,8 @@ There are eight numbers. Raise only the ones that a change needs:
 | `kDisplayVersion` | `src/extensions/display/display_version.h` | a release changes `bsim_display.dll` |
 | `kDrawingVersion` | `src/extensions/drawing/drawing_version.h` | a release changes `bsim_drawing.dll` |
 | `kTrainingVersion` | `src/extensions/training/training_version.h` | a release changes `bsim_training.dll` |
+| `kRecorderVersion` | `src/extensions/recorder/recorder_version.h` | a release changes `bsim_recorder.dll` |
+| `kViewerVersion` | `src/extensions/viewer/viewer_version.h` | a release changes `bsim_viewer.dll` |
 | `kBsimInterface` | `src/shared/bsim_extension.h` | extensions have to be changed or built again. New fields at the end of `BsimDeclaration`, `BsimCore` or `BsimExtension` don't need it |
 | `kProtocol` | `src/extensions/rollback/rollback_version.h` | two players can't use rollback together any more |
 | `kRematchProtocol` | `src/loader/loader_version.h` | the messages about rematches change |

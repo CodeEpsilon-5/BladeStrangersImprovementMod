@@ -92,7 +92,7 @@ auto UseContext(HGLRC game) -> bool {
     imgui_io.LogFilename = nullptr;
     imgui_io.Fonts->AddFontDefaultVector();  // the menu's
     const bool works = ImGui_ImplOpenGL3_Init();
-    if (!works) { LogLine("training: OpenGL setup failed, nothing is drawn"); }
+    if (!works) { LogLine("drawing: OpenGL setup failed, nothing is drawn"); }
     contexts[game] = works ? ImGui::GetCurrentContext() : nullptr;
     return works;
 }

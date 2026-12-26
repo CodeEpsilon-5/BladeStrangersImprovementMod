@@ -59,4 +59,12 @@ auto InTrainingMode() -> bool {
     return battle != 0 && Read<uint32_t>(battle + addr::kBattleKind) == addr::kBattleKindTraining;
 }
 
+auto InReplay() -> bool {
+    constexpr uint32_t kPlayingBack = 2;
+    const auto app = Read<uint32_t>(Rva(addr::kGameAppPtr));
+    return app != 0 && Read<uint32_t>(app + addr::kReplayMode) == kPlayingBack;
+}
+
+auto ClockOf(uintptr_t fighter) -> uint16_t { return Read<uint16_t>(fighter + addr::kFighterClock); }
+
 }  // namespace bsr

@@ -30,9 +30,7 @@ New since 0.5.0:
 - The menu's window can be resized, and its tabs scroll if they don't fit
 - A message when the game starts if the rollback is missing or blocked, for example by an antivirus program
 - `bsrollback.log` names files that the game couldn't read, and fighters whose hitbox data is damaged
-- A fix for a crash after an online match, on the way back to the room. It was seen once with a 0.5.0 candidate, and all
-  earlier versions with rollback can have it. Since the fix, one match returned to the room without it, which doesn't
-  prove much
+- A fix for a crash after an online match, on the way back to the room. See the known issues
 
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 
@@ -40,12 +38,16 @@ It works with 0.4.3 and later: players with different versions can still use rol
 PC, at a ping of about 400 ms, without a desync or a crash. The match was sluggish, because the game has to wait at such
 a ping. No setting makes that smooth. Version 0.5.0 was played more: seven rounds between a Steam Deck and a Linux PC at
 a ping of about 40 ms, without a desync or a crash, and 14 rounds on a Windows PC at about 45 ms, which ended with the
-crash above. The game is slow on the Steam Deck, also without the mod: about 45 frames per second in training mode.
-Slower PCs may stutter during rollbacks. AMD graphics on Windows and ranked are untested. Expect problems, and see
-README.txt for how to report them.
+crash on the way back to the room. The game is slow on the Steam Deck, also without the mod: about 45 frames per second
+in training mode. Slower PCs may stutter during rollbacks. AMD graphics on Windows and ranked are untested. Expect
+problems, and see README.txt for how to report them.
 
 **Known issues:**
 
+- The game can crash after an online match, on the way back to the room. It doesn't happen every time: we saw it once,
+  with a 0.5.0 candidate on Windows, and all earlier versions with rollback can have it. This version has a fix. The
+  crash hasn't come back since, but the fix has had little testing. If it still happens to you, please send the logs of
+  both players.
 - Recording online matches is experimental, and off unless you switch it on. It worked in two matches between two PCs,
   one of them a rematch. It hasn't been tried with spectators.
 - A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.

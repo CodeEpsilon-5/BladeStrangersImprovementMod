@@ -118,10 +118,10 @@ crash. The match was sluggish: the game waited on almost 1 frame out of 4. Both 
 recordings had the same inputs.
 
 Replays and takeover were tried offline on one PC, and compared with the recorded matches. A recording of the
-online match at 400 ms was also played back, with a takeover, and it worked well. Hitboxes still showed
-correctly after resizing the window; at uneven sizes, the game adds black bars. A bigger window and the
-borderless one were used on Linux. The other display settings and the save slots for extensions haven't been
-confirmed in the game.
+online match at 400 ms was also played back, with a takeover, and it worked well. The menu was tried in the
+game, with its new tabs and sizes. Hitboxes still showed correctly after resizing the window; at uneven sizes,
+the game adds black bars. A bigger window and the borderless one were used on Linux. The other display
+settings and the save slots for extensions haven't been confirmed in the game.
 
 Version 0.5.0 was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
 (seven rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The
@@ -147,9 +147,7 @@ New since 0.5.0:
 - A message when the game starts if the rollback is missing or can't be loaded.
 - The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
 - If the game runs slowly, the log says where the time of the frames goes.
-- A fix for a crash after an online match, on the way back to the room. It was seen once, on Windows, with a
-  0.5.0 candidate. Rollback could make the game delete the match's data too early. Since the fix, one
-  match returned to the room without it, which doesn't prove much.
+- A fix for a crash after an online match, on the way back to the room. See "Known problems" below.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.
@@ -161,6 +159,10 @@ Nobody has tested these with any version, as far as we know:
 - Recording online matches with spectators.
 
 Known problems:
+- The game can crash after an online match, on the way back to the room. It doesn't happen every time: we saw
+  it once, with a 0.5.0 candidate on Windows, and all earlier versions with rollback can have it. Rollback
+  could make the game delete the match's data too early. This version has a fix. The crash hasn't come back
+  since, but the fix has had little testing. If it still happens to you, please send the logs of both players.
 - A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.
 - With 0.5.0, the two games once differed during the intro of a round. The cause isn't known.
 - With 0.5.0 on another Linux PC, the game crashed once at the start of a round, before rollback began. The

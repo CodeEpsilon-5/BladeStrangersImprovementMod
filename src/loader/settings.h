@@ -8,11 +8,15 @@ namespace bsr {
 // Extensions have their own settings: see extensions.h.
 constexpr int kF1 = 0x70;  // VK_F1
 constexpr int kSmallestScale = 75, kUsualScale = 100, kLargestScale = 200;
+// Of the menu's window, in pixels on a screen with 1080 lines and at the usual scale.
+constexpr int kSmallestWidth = 360, kUsualWidth = 680, kLargestWidth = 7680;
+constexpr int kSmallestHeight = 220, kUsualHeight = 460, kLargestHeight = 4320;
 struct Settings {
     // [menu]
     std::atomic<int> menu_key{kF1};  // virtual key code
     std::atomic<bool> notifications{true};
     std::atomic<int> menu_scale{kUsualScale};  // percent
+    std::atomic<int> menu_width{kUsualWidth}, menu_height{kUsualHeight};
 };
 extern Settings g_settings;
 

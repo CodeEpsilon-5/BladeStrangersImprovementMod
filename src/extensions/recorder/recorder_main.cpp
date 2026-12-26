@@ -197,7 +197,7 @@ constexpr auto kSettings = std::to_array<BsimSetting>({
     {
         .key = "online",
         .label = "Record online matches (experimental)",
-        .note = "From the next match on. Not tested between two PCs yet.",
+        .note = "From the next match on. Not tested with spectators yet.",
         .format = nullptr,
         .lowest = 0,
         .highest = 1,

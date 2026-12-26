@@ -142,6 +142,8 @@ match at almost the same time.
 New since 0.5.0:
 - Extensions besides the rollback, and switching them on and off.
 - The training tools, replays, display settings and faster drawing. See "Extensions" above.
+- The window of the menu can be resized: drag an edge or a corner. If its tabs don't fit, they scroll with the
+  arrows or the mouse wheel.
 - A message when the game starts if the rollback is missing or can't be loaded.
 - The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
 - If the game runs slowly, the log says where the time of the frames goes.
@@ -160,7 +162,6 @@ Nobody has tested these with any version, as far as we know:
 
 Known problems:
 - A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.
-- The names of the menu's tabs are cut off, because there are more of them now.
 - With 0.5.0, the two games once differed during the intro of a round. The cause isn't known.
 - With 0.5.0 on another Linux PC, the game crashed once at the start of a round, before rollback began. The
   likely cause is a damaged game file, because Steam then replaced files there. If this happens to you,

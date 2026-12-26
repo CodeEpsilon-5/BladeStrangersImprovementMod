@@ -440,6 +440,73 @@ bool AnswersStillRight() {
     return right;
 }
 
+void DragMenu(HWND window, int from_x, int from_y, int to_x, int to_y) {
+    PostMessageW(window, WM_MOUSEMOVE, 0, MAKELPARAM(from_x, from_y));
+    Frames(8);  // an edge only reacts after a moment
+    PostMessageW(window, WM_LBUTTONDOWN, 0, MAKELPARAM(from_x, from_y));
+    Frames(3);
+    PostMessageW(window, WM_MOUSEMOVE, 0, MAKELPARAM(to_x, to_y));
+    Frames(3);
+    PostMessageW(window, WM_LBUTTONUP, 0, MAKELPARAM(to_x, to_y));
+    Frames(5);
+}
+// The menu's own window: its tabs scroll, and its size can be changed and is saved. The game's window is 1600x900.
+void MenuWindow(HWND window) {
+    const auto saved = [](const char* key) { return int(GetPrivateProfileIntA("menu", key, 0, ".\\bsrollback.ini")); };
+    const auto near_to = [](int value, int wanted) { return value > wanted - 15 && value < wanted + 15; };
+    const auto shows = [](const char* tab) {
+        const MenuPart* part = FindPart(tab, true);
+        return part && part->visible;
+    };
+    // The menu is 680x460 at 1080 lines. It was put 2 font sizes from the corner while the game's window had 720 lines.
+    constexpr float kScale = 900 / 1080.0f;
+    constexpr int kLeft = 40 * 720 / 1080, kRight = kLeft + int(680 * kScale), kBottom = kLeft + int(460 * kScale);
+    OpenTab("Netplay");
+    Frames(30);
+    const MenuPart* first = FindPart("Netplay", true);
+    if (!first) return;
+    const int tabs_y = first->y;
+    CHECK(shows("Netplay") && !shows("Training"));
+    Picture("menu-tabs-start.ppm");
+    Click(window, kRight - 25, tabs_y);  // the arrow
+    Frames(40);
+    CHECK(!shows("Netplay") && FindPart("Netplay", true)->result);  // still the open one
+    Picture("menu-tabs-arrow.ppm");
+    const auto wheel = [&](int notches) {
+        PostMessageW(window, WM_MOUSEMOVE, 0, MAKELPARAM(kLeft + 200, tabs_y));
+        for (int i = 0; i < 3; ++i) {
+            PostMessageW(window, WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA * notches), 0);
+            Frames(15);
+        }
+    };
+    wheel(-1);
+    CHECK(shows("Training") && !shows("Netplay"));
+    Picture("menu-tabs-end.ppm");
+    wheel(1);
+    CHECK(shows("Netplay") && !shows("Training"));
+    DragMenu(window, kRight - 4, kBottom - 4, 1300, 750);
+    CHECK(near_to(saved("width"), 1524) && near_to(saved("height"), 864));
+    CHECK(shows("Netplay") && shows("Training"));  // all fit now
+    Picture("menu-large.ppm");
+    DragMenu(window, 1300 - 2, 750 - 2, 60, 60);
+    CHECK(saved("width") == 360 && saved("height") == 220);
+    Picture("menu-small.ppm");
+    // Opening a tab scrolls to it, and only names that fit show.
+    for (const char* tab : {"Replays", "Extensions", "Training", "Netplay", "Menu", "Display"}) {
+        OpenTab(tab);
+        Frames(40);
+        CHECK(shows(tab));
+        Picture(std::string("menu-small-") + tab + ".ppm");
+    }
+    DragMenu(window, kLeft + int(360 * kScale) - 4, kLeft + int(220 * kScale) - 4, kRight - 4, kBottom - 4);
+    CHECK(near_to(saved("width"), 680) && near_to(saved("height"), 460));
+    // From an edge, and back.
+    DragMenu(window, kRight - 1, kLeft + 200, kRight + 99, kLeft + 200);
+    CHECK(near_to(saved("width"), 800) && near_to(saved("height"), 460));
+    DragMenu(window, kRight + 99, kLeft + 200, kRight - 1, kLeft + 200);
+    CHECK(near_to(saved("width"), 680));
+}
+
 // bsim_display.dll, on a screen with 1920x1080. The ini has a size of 1600x900.
 void Display(HWND window) {
     const auto saved = [](const char* key) { return GetPrivateProfileIntA("extension.display", key, 99, ".\\bsrollback.ini"); };
@@ -452,6 +519,7 @@ void Display(HWND window) {
     Place place = PlaceNow();
     CHECK(place.width == 1600 && place.height == 900 && place.frame);
     CHECK(AnswersStillRight() && !Logged("training is switched off"));
+    MenuWindow(window);
     OpenTab("Display");
     Click(window, "Window size");
     Picture("display-list.ppm");

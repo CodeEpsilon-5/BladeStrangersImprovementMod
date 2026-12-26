@@ -20,6 +20,8 @@ New since 0.5.0:
 - The rollback is one of them, so `bsim_rollback.dll` is now in that folder too
 - A message when the game starts if the rollback is missing or blocked, for example by an antivirus program
 - `bsrollback.log` names files that the game couldn't read, and fighters whose hitbox data is damaged
+- A fix for a crash after an online match, on the way back to the room. It was seen once with a 0.5.0 candidate, and all
+  earlier versions with rollback can have it. The fix hasn't been played yet
 
 It works with 0.4.3 and later: players with different versions can still use rollback together.
 

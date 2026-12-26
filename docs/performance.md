@@ -62,26 +62,54 @@ the lowest and highest of all rounds.
 | 0.5.0 | Steam Deck, limited to 8 W | about 40 ms | 1.4 ms | 3.5 to 6.2 ms (only 8 rollbacks) | 6.9 ms |
 | 0.5.0 | Steam Deck, limited to 15 W | about 40 ms | 1.3 to 1.4 ms | 4.0 to 5.1 ms (only 8 rollbacks) | 5.8 ms |
 | 0.5.0 | Windows, NVIDIA graphics | 40 to 50 ms | 1.4 to 2.0 ms | 4.2 to 4.8 ms | 13.9 ms |
+| 0.6.1 candidate | Windows, NVIDIA graphics | about 400 ms | 1.0 ms | 5.1 to 5.3 ms | 10.7 ms |
 | 0.4.3 | Linux, NVIDIA graphics | 30 to 40 ms | 0.7 to 0.8 ms | 2.5 to 3.1 ms | 6.8 ms |
 | 0.4.5 | Linux, NVIDIA graphics | 30 to 40 ms | 0.8 ms | 3.0 to 3.3 ms | 6.8 ms |
 | 0.4.7 | Linux, NVIDIA graphics | 90 to 100 ms | 0.8 to 1.0 ms | 2.2 to 2.5 ms | 8.4 ms |
 | 0.4.8 | Linux, NVIDIA graphics | 90 to 100 ms | 1.0 to 1.1 ms | 2.6 to 2.8 ms | 9.3 ms |
 | 0.5.0 | Linux, NVIDIA graphics | about 40 ms | 0.8 to 0.9 ms | 2.4 to 2.6 ms | 9.2 ms |
+| 0.6.1 candidate | Linux, NVIDIA graphics | about 400 ms | 0.9 ms | 4.3 to 4.5 ms | 10.7 ms |
 
 Each row has 3 to 14 rounds of one day, so small differences mean little. Compare only rows of the same PC,
 and keep in mind that a higher ping causes more and longer rollbacks.
 
 So far:
 
-- The Linux PC is at 2.4 to 2.8 ms instead of 2 ms, and its slowest tick took 9.3 ms. By the estimate above, a PC at the
-  minimum would drop frames in many rollbacks.
+- The Linux PC is at 2.4 to 2.8 ms instead of 2 ms with a ping up to 100 ms, and its slowest tick took 9.3 ms. By the
+  estimate above, a PC at the minimum would drop frames in many rollbacks.
 - The PC with Intel graphics is the slowest one we measured. That was before 0.4.7 and 0.4.8 made rollbacks faster on
   Windows, and it hasn't been measured again.
 - On the Steam Deck, all ticks stayed far under 16.7 ms. It only had 16 rollbacks in seven rounds though, so it still
   needs a match with a higher ping. It drew about 41 frames per second instead of 60, with a power limit of 8 W and also
   with 15 W. The mod isn't the main cause: training mode runs at about 45 there, both with and without the mod, and
   V-Sync makes no difference. Why the game is that slow there isn't known.
-- Versions after 0.5.0 haven't been measured.
+- At 400 ms, rollbacks replayed about 9 ticks on average and 15 at most, and no tick took longer than 10.7 ms. Both
+  PCs were fast enough. The match was slow for another reason, see below.
+
+## Very high pings
+
+The game can only run ahead of the other player's inputs by the rollback limit plus the input delay. If the inputs take
+longer than that to arrive, it has to wait, and the whole match gets slower. The limit is 7 ticks and the default
+delay is 2, which is 9 ticks or 150 ms each way.
+
+In four rounds at a ping of about 400 ms, with a delay of 2 on both sides, the game waited on almost 1 frame out of 4
+and ran at about 77% of its speed. The players called it very sluggish.
+
+`tests/online_round_test.cpp` simulates connections. These numbers come from there, with `latency` and `delay` changed
+for each row, not from matches. The first row with 410 ms is close to what was measured:
+
+| Ping | Input delay on both sides | Speed of the match |
+|---|---|---|
+| about 250 ms | 2 | 99% |
+| about 315 ms | 2 | 93% |
+| about 410 ms | 2 | 73% |
+| about 410 ms | 4 | 88% |
+| about 410 ms | 5 | 94% |
+| about 410 ms | 6 | 98% |
+
+So a higher delay on both sides avoids waiting, and less so if only one player raises it. We don't recommend it: a delay
+above 3 feels bad to play, also with rollback, and the rollbacks stay about as long. A match over such a distance can't
+feel smooth.
 
 ## How to measure
 

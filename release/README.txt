@@ -98,7 +98,10 @@ PLAY ONLINE
   who has it and whose rollback works with yours.
 - Play in a room or a lobby as usual. Rollback starts by itself.
 - Input delay (Netplay tab): higher means fewer and shorter rollbacks, lower means a faster response.
-  It only affects your side, and you can change it during a match. The default is 2 frames.
+  You only set it for your side, and can change it during a match. The default is 2 frames.
+- With a ping above about 250 ms, the match gets slower with the default delay, because the game has to wait for
+  the other player's inputs. No setting makes a match over such a distance feel smooth. A higher delay means
+  less waiting, but anything above 3 frames feels bad to play.
 - Rollback limit: how many frames the game may go back, 7 at most. It applies from the next round.
 - "Use rollback online" turns the rollback off and on again from the next round.
 - Others in a room can watch.
@@ -109,9 +112,16 @@ WHAT HAS BEEN TESTED
 The page of each release says how it was tested:
 https://github.com/CodeEpsilon-5/BladeStrangersImprovementMod/releases
 
-This version hasn't been played online yet. Replays and takeover were tried offline on one PC, and compared with the
-recorded matches. The display settings, the hitboxes in other window shapes and the save slots for extensions
-haven't been confirmed in the game.
+A candidate of version 0.6.1 was played online between a Windows PC and a Linux PC, both with NVIDIA graphics: two
+matches (four rounds) with rollback, one of them a rematch, at a ping of about 400 ms, without a desync or a
+crash. The match was sluggish: the game waited on almost 1 frame out of 4. Both PCs recorded both matches, and the
+recordings had the same inputs.
+
+Replays and takeover were tried offline on one PC, and compared with the recorded matches. A recording of the
+online match at 400 ms was also played back, with a takeover, and it worked well. Hitboxes still showed
+correctly after resizing the window; at uneven sizes, the game adds black bars. A bigger window and the
+borderless one were used on Linux. The other display settings and the save slots for extensions haven't been
+confirmed in the game.
 
 Version 0.5.0 was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
 (seven rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The
@@ -136,18 +146,17 @@ New since 0.5.0:
 - The log names files that the game couldn't read, and fighters whose hitbox data is damaged.
 - If the game runs slowly, the log says where the time of the frames goes.
 - A fix for a crash after an online match, on the way back to the room. It was seen once, on Windows, with a
-  0.5.0 candidate. Rollback could make the game delete the match's data too early. The fix hasn't been confirmed
-  in a match yet.
+  0.5.0 candidate. Rollback could make the game delete the match's data too early. Since the fix, one
+  match returned to the room without it, which doesn't prove much.
 
 Nobody has tested these with any version, as far as we know:
 - Rollback with AMD graphics on Windows.
 - Slower PCs. They may stutter during rollbacks. The game has 16.7 ms for each frame. The slowest one on
   Windows took 8.3 ms with version 0.4.8, but 16.9 ms with earlier ones.
-- Connections with a ping well above 100 ms.
 - Ranked matches.
 - Playing against, or being watched by, someone without the mod.
 - Two spectators at the same time.
-- Recording online matches between two PCs, also with a rematch or with spectators.
+- Recording online matches with spectators.
 
 Known problems:
 - A replay once didn't start while the game showed "Unlocked New Plate". Close that box first.

@@ -191,7 +191,7 @@ writing one, and says what the loader can't do yet.
 
 | Path | What |
 |---|---|
-| `.github/workflows/` | Builds on GitHub: `build.yml` checks every push, `release.yml` makes the release files |
+| `.github/workflows/` | Builds on GitHub: `build.yml` checks every push, `release.yml` makes the release files, `assign.yml` assigns new pull requests to the owner |
 | `AGENTS.md` | Instructions for coding agents; `CLAUDE.md` points to it |
 | `release/` | What players get, and the script that makes the release files |
 | `docs/extensions.md` | How to write an extension |

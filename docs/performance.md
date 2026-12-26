@@ -107,8 +107,9 @@ for each row, not from matches. The first row with 410 ms is close to what was m
 | about 410 ms | 5 | 94% |
 | about 410 ms | 6 | 98% |
 
-So a higher delay on both sides avoids nearly all of the waiting. If only one player raises it, it helps less. It
-can't make the rollbacks short: with a delay of 6, they still go back about as far.
+So a higher delay on both sides avoids waiting, and less so if only one player raises it. We don't recommend it: a delay
+above 3 feels bad to play, also with rollback, and the rollbacks stay about as long. A match over such a distance can't
+feel smooth.
 
 ## How to measure
 

@@ -37,11 +37,11 @@ It works with 0.4.3 and later: players with different versions can still use rol
 
 **This is an early version.** A candidate of 0.6.1 was played online for four rounds between a Windows PC and a Linux
 PC, at a ping of about 400 ms, without a desync or a crash. The match was sluggish, because the game has to wait at such
-a ping. README.txt says which input delay should help. Version 0.5.0 was played more: seven rounds between a Steam Deck
-and a Linux PC at a ping of about 40 ms, without a desync or a crash, and 14 rounds on a Windows PC at about 45 ms,
-which ended with the crash above. The game is slow on the Steam Deck, also without the mod: about 45 frames per second
-in training mode. Slower PCs may stutter during rollbacks. AMD graphics on Windows and ranked are untested. Expect
-problems, and see README.txt for how to report them.
+a ping. No setting makes that smooth. Version 0.5.0 was played more: seven rounds between a Steam Deck and a Linux PC at
+a ping of about 40 ms, without a desync or a crash, and 14 rounds on a Windows PC at about 45 ms, which ended with the
+crash above. The game is slow on the Steam Deck, also without the mod: about 45 frames per second in training mode.
+Slower PCs may stutter during rollbacks. AMD graphics on Windows and ranked are untested. Expect problems, and see
+README.txt for how to report them.
 
 **Known issues:**
 

@@ -100,8 +100,8 @@ PLAY ONLINE
 - Input delay (Netplay tab): higher means fewer and shorter rollbacks, lower means a faster response.
   You only set it for your side, and can change it during a match. The default is 2 frames.
 - With a ping above about 250 ms, the match gets slower with the default delay, because the game has to wait for
-  the other player's inputs. A higher delay on both sides should avoid most of that: about 6 at 400 ms. That
-  number comes from a simulation and hasn't been tried in a match.
+  the other player's inputs. No setting makes a match over such a distance feel smooth. A higher delay means
+  less waiting, but anything above 3 frames feels bad to play.
 - Rollback limit: how many frames the game may go back, 7 at most. It applies from the next round.
 - "Use rollback online" turns the rollback off and on again from the next round.
 - Others in a room can watch.

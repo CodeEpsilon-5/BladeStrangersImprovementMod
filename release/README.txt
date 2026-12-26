@@ -117,9 +117,11 @@ matches (four rounds) with rollback, one of them a rematch, at a ping of about 4
 crash. The match was sluggish: the game waited on almost 1 frame out of 4. Both PCs recorded both matches, and the
 recordings had the same inputs.
 
-Replays and takeover were tried offline on one PC, and compared with the recorded matches. Hitboxes still
-showed correctly after resizing the window; at uneven sizes, the game adds black bars. The other display
-settings and the save slots for extensions haven't been confirmed in the game.
+Replays and takeover were tried offline on one PC, and compared with the recorded matches. A recording of the
+online match at 400 ms was also played back, with a takeover, and it worked well. Hitboxes still showed
+correctly after resizing the window; at uneven sizes, the game adds black bars. A bigger window and the
+borderless one were used on Linux. The other display settings and the save slots for extensions haven't been
+confirmed in the game.
 
 Version 0.5.0 was played online between a Steam Deck and a Linux PC with NVIDIA graphics: three matches
 (seven rounds) with rollback, one of them a rematch, at a ping of about 40 ms, without a desync or a crash. The

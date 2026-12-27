@@ -52,6 +52,7 @@ void SettingsLoad(const wchar_t* ini) {
     lstrcpynW(g_path.data(), ini, MAX_PATH);
     Settings& settings = g_settings;
     settings.notifications = Read(L"menu", L"notifications", static_cast<int>(settings.notifications), 0, 1) != 0;
+    settings.check_updates = Read(L"menu", L"check_updates", static_cast<int>(settings.check_updates), 0, 1) != 0;
     settings.menu_scale = Read(L"menu", L"scale", settings.menu_scale, kSmallestScale, kLargestScale);
     settings.menu_width = Read(L"menu", L"width", settings.menu_width, kSmallestWidth, kLargestWidth);
     settings.menu_height = Read(L"menu", L"height", settings.menu_height, kSmallestHeight, kLargestHeight);
@@ -62,6 +63,7 @@ void SettingsLoad(const wchar_t* ini) {
 void SettingsSave() {
     const Settings& settings = g_settings;
     Write(L"menu", L"notifications", static_cast<int>(settings.notifications));
+    Write(L"menu", L"check_updates", static_cast<int>(settings.check_updates));
     Write(L"menu", L"scale", settings.menu_scale);
     Write(L"menu", L"width", settings.menu_width);
     Write(L"menu", L"height", settings.menu_height);

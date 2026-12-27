@@ -3,6 +3,7 @@
 # Usage: release/check_release.sh <folder with the files> <tag>. Needs unzip, and the GitHub CLI with GH_REPO set.
 #
 # - The tag has to name the versions that the files have.
+# - versions.txt has to name them too, or players don't hear about the release.
 # - winmm.dll or bsim_rollback.dll has to be the same file as in a final release that already has its version.
 # - So does every other DLL, compared with the last final release. Its version is only in the source package.
 # - A final release has to have the same DLLs as its last release candidate, so that players get what was tested.
@@ -31,6 +32,10 @@ name_of() {
 }
 
 [ -e "$FILES/$(name_of "$TAG").zip" ] || fail "The tag $TAG doesn't name the versions in the source."
+if [ "$(head -n 1 "$FILES/versions.txt")" != "bsim-versions 1" ] ||
+    ! grep -qxF "winmm ${LOADER#v}" "$FILES/versions.txt" || ! grep -qxF "rollback ${ROLLBACK#v}" "$FILES/versions.txt"; then
+    fail "versions.txt doesn't have the versions of $TAG."
+fi
 mkdir "$TMP/new"
 unzip -qj "$FILES/$(name_of "$TAG").zip" '*.dll' -d "$TMP/new"
 

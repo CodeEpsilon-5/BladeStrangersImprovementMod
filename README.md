@@ -12,6 +12,7 @@ endorsed by the developers or the publisher of the game.
 - **Training tools**, offline: hitboxes, a frame meter, pausing, and saving and loading the moment
 - **Replays** of versus matches, where you can take over a fighter
 - **Display settings**: more window sizes, a borderless window and a choice of monitor
+- **A message about updates** when the game starts
 - **[Extensions](docs/extensions.md)**: DLLs that add more to the mod, which you can switch on and off
 
 [release/README.txt](release/README.txt) is the guide for players, with what has
@@ -69,6 +70,11 @@ in `src/loader/loader_version.h`, and the others are in `src/extensions/<name>/<
 A release has all of them. Its tag names `winmm.dll` and the rollback, in that order: `v0.6.1+v0.5.2`. The others are in
 its notes. A DLL that didn't change is the same file as before.
 
+When the game starts, the mod reads `versions.txt` from the latest release on GitHub, which `release/make_release.sh`
+writes. If an installed DLL is older, a banner says so. The mod uses nothing but the version numbers in that file, and it
+never downloads or installs an update. Release candidates aren't announced. The Menu tab switches it off, or
+`check_updates=0` under `[menu]` in `bsrollback.ini`.
+
 `src/shared/bsim_extension.h` is the link between them. It has a version of its own, and `winmm.dll` only loads extensions
 with the same one. Without a rollback that it can load, online matches use the game's own netcode, and the menu says why.
 
@@ -101,6 +107,8 @@ writing one, and says what the loader can't do yet.
 | `settings.*` | What the menu can change; saved to `bsrollback.ini` |
 | `lobby.*`, `lobby_entry.h` | Who in the Steam lobby has the mod, and in which versions |
 | `rematch*` | Asks for a rematch after an online match |
+| `update_check.*`, `released_versions.h`, `update_view.h` | Looks for a newer release when the game starts, and tells the player |
+| `download.*` | Downloads a small text file over HTTPS |
 | `hud_view.h`, `match_wins.*` | Score, ping and rollback on the screen |
 | `controllers.*`, `joystick_slots.h` | Brings a replugged controller back to life |
 | `late_messages.*`, `known_session.h` | Prevents a crash of the game when the other player leaves a match just after us |

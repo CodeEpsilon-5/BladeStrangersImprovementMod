@@ -159,7 +159,7 @@ extern "C" __declspec(dllexport) auto __cdecl BsimLoad(const BsimCore* core) -> 
 | `gameplay` | [The gameplay flag](#the-gameplay-flag) |
 | `switching` | [When it can be switched on and off](#switching-on-and-off) |
 | `id` | 1 to 15 lowercase letters. It never changes, because the ini and other players' mods use it. `rollback`, `loader` and `rematch` are taken |
-| `version` | For people to read: 1 to 16 letters, digits, dots, plus and minus signs |
+| `version` | For people to read: 1 to 16 letters, digits, dots, plus and minus signs. Only for the extensions that are part of the mod, `winmm.dll` also compares it with the latest release, to tell the player about an update |
 
 `BsimExtension`. Leave functions that you don't need null:
 

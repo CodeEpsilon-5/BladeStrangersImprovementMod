@@ -30,6 +30,7 @@
 #include "pointer.h"
 #include "rematch.h"
 #include "settings.h"
+#include "update_check.h"
 #if BSR_TESTS
 #include "input_log.h"
 #include "probe.h"
@@ -188,6 +189,7 @@ void InitOnce(const char* when) {
         Log("rollback: switched off in bsrollback.ini");
     }
     ExtensionsLoad(g_ini.data(), with_rollback);
+    if (g_settings.check_updates) { UpdateCheckStart(); }
     WarnAboutRollback();
 }
 

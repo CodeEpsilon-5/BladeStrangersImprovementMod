@@ -89,4 +89,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --prerelease="$PRERELEASE" \
             --title "$TITLE" --notes-file dist/NOTES.md \
-            dist/*.zip dist/SHA256SUMS.txt
+            dist/*.zip dist/SHA256SUMS.txt dist/versions.txt

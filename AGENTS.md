@@ -45,7 +45,7 @@ The tests run on Linux, without the game. They need `g++`, and the ones with `-m
 ```sh
 tests/online_round_test.sh  # two simulated PCs play rounds over a bad connection; needs the build folder
 FOLDERS="-Isrc/shared -Isrc/loader -Isrc/extensions/rollback -Isrc/extensions/training"
-for name in box_data copy_around driver_answers extension_file frame_meter frame_times gpu_objects joystick_slots lobby_entry lock_state page_store rematch_vote sound_refs; do
+for name in box_data copy_around driver_answers extension_file frame_meter frame_times gpu_objects joystick_slots lobby_entry lock_state page_store released_versions rematch_vote sound_refs; do
     g++ -std=c++20 -O1 $FOLDERS tests/${name}_test.cpp -o /tmp/bsim_test && /tmp/bsim_test || echo "FAILED: $name"
 done
 g++ -m32 -std=c++20 $FOLDERS tests/network_memory_test.cpp src/extensions/rollback/network_memory.cpp -o /tmp/bsim_test &&
@@ -59,8 +59,9 @@ tests/extension_guide_test.sh  # the example in docs/extensions.md still compile
 
 `tests/spectators_test.sh` and `tests/loader_test.sh` need a decrypted `game.exe`, which most people don't have. Say so
 if you skip them. The second one loads all the DLLs under Wine, and also needs Xvfb. Run it after changes to what happens
-at the start, to the link between the DLLs, or to the menu. `tests/hud_preview.cpp` and `tests/rematch_preview.cpp` draw
-parts of the screen to a file.
+at the start, to the link between the DLLs, or to the menu. `tests/hud_preview.cpp`, `tests/rematch_preview.cpp` and
+`tests/update_preview.cpp` draw parts of the screen to a file. `tests/download_test.sh` downloads from GitHub and from a
+hostile local server under Wine. Run it after changes to `src/loader/download.cpp`.
 
 `tools/lint.py` checks the `.cpp` files in `src/` that you name, or all of them. It needs clang-tidy 19 or later. Ubuntu
 24.04 has an older one, but `pip install clang-tidy` in a virtual environment gives a new one; name it in `CLANG_TIDY`.
@@ -139,6 +140,9 @@ Only the maintainer makes releases. Don't push tags or publish anything unless t
 Each tag starts `.github/workflows/release.yml`. It builds twice, stops if the files differ, checks them with
 `release/check_release.sh`, signs them with a GitHub artifact attestation and makes a draft release. For a candidate,
 the draft is marked as a pre-release. A person publishes it. After that, the tag can't be used again.
+
+The mod of every player reads `versions.txt` from the latest release. Don't change its name or format, or players with older
+versions don't hear about new ones. Never use anything but version numbers from it: it comes from the network.
 
 The same source has to give identical files. `release/make_release.sh <folder>` makes them locally, so run it into two
 folders and compare them with `diff -r`. Don't put dates, paths or random values into the build. A new file or folder at

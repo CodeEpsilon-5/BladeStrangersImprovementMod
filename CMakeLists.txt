@@ -65,6 +65,7 @@ add_library(bsrollback SHARED
     src/loader/controllers.cpp
     src/loader/crash.cpp
     src/loader/dll_hash.cpp
+    src/loader/download.cpp
     src/loader/early_start.cpp
     src/loader/extensions.cpp
     src/loader/frame_times.cpp
@@ -79,6 +80,7 @@ add_library(bsrollback SHARED
     src/loader/menu.cpp
     src/loader/rematch.cpp
     src/loader/settings.cpp
+    src/loader/update_check.cpp
     ${IMGUI_SOURCES}
     src/loader/proxy/winmm_proxy.cpp
     src/loader/proxy/winmm.def)

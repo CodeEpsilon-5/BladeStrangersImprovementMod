@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the release files: the player download, its source, the debug symbols and the release notes.
+# Makes the release files: the player download, its source, the debug symbols, the release notes and versions.txt.
 # Usage: release/make_release.sh <output folder> [rc.<number>]. Stops if that already has this version.
 # With rc.1 and so on, they are the files of a release candidate. That only changes names and texts, not the DLLs.
 # The mod is built from the unpacked source package itself, without the network, so that the two match.
@@ -100,6 +100,14 @@ pack "$NAME"
 pack "$NAME-symbols"
 cd "$OUT" && sha256sum "$NAME.zip" "$NAME-source.zip" "$NAME-symbols.zip" > SHA256SUMS.txt
 cat SHA256SUMS.txt
+
+# The mod reads this file from the latest release when the game starts, to tell the player about an update. All older
+# versions of the mod read it too, so its name and its format have to stay: see src/loader/released_versions.h.
+{
+    echo "bsim-versions 1"
+    echo "winmm $VERSION"
+    for name in $EXTENSIONS; do echo "$name $(version_of "$name")"; done
+} > "$OUT/versions.txt"
 
 # The log of the mod has the same hashes, so they tell which release or candidate somebody played.
 hash_of() {

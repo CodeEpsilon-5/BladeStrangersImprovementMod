@@ -16,6 +16,7 @@ An unofficial mod for Blade Strangers on Steam.
 - Hitboxes, a frame meter, pausing and saving in training mode
 - Replays of versus matches, where you can take over a fighter
 - More sizes for the window, a borderless window, and a choice of monitor
+- A message when the game starts if there is a newer version. It never installs anything, and the menu can switch it off
 
 New since 0.5.0:
 

@@ -22,6 +22,7 @@ WHAT IT DOES
 - Shows hitboxes and a frame meter in training mode, and can pause, save and load there.
 - Records versus matches, and plays them back. You can take over a fighter in a replay.
 - Has more sizes for the window, a borderless window, and a choice of monitor.
+- Tells you when there is a newer version. See "Updates" below.
 
 The mod used to be called BSRollback. Its settings and log files still have that name.
 
@@ -43,6 +44,16 @@ bsim folder, and clear the launch option.
 
 Without bsim\extensions\bsim_rollback.dll, the rest of the mod still works, but online matches use the game's
 own netcode. The mod tells you so when the game starts.
+
+
+UPDATES
+
+When the game starts, the mod asks GitHub for the version of the latest release. If yours is older, a banner at the top
+of the screen says so for 30 seconds, or until you open the menu (F1). The Menu tab keeps showing it.
+
+The mod never downloads or installs an update: you do that yourself, from the release page. It sends nothing about you
+or your game, but GitHub sees your IP address, as with any website. To switch this off, use the Menu tab, or set
+check_updates=0 under [menu] in bsrollback.ini.
 
 
 IF AN ANTIVIRUS PROGRAM REMOVES OR BLOCKS THE MOD
@@ -139,6 +150,7 @@ the game itself, which could happen when both players left a match at almost the
 Before that, a test build was played by three people on Linux, with one of them watching each round.
 
 Nobody has tested these with any version, as far as we know:
+- The banner about an update, in the game.
 - Rollback with AMD graphics on Windows.
 - Slower PCs. They may stutter during rollbacks.
 - Ranked matches.

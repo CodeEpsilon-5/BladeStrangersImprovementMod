@@ -30,6 +30,8 @@
 #include "pointer.h"
 #include "rematch.h"
 #include "settings.h"
+#include "update_check.h"
+#include "update_view.h"
 
 namespace bsr {
 namespace {
@@ -244,6 +246,22 @@ void DrawNotes() {
                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
     for (const Note& note : g_notes) { ImGui::TextUnformatted(note.text.c_str()); }
     ImGui::End();
+}
+
+// For a while after the game started, until the player opens the menu, and never during an online match. The Menu tab
+// keeps the news.
+auto UpdateBannerVisible() -> bool {
+    constexpr DWORD kBannerMs = 30000;
+    static bool started = false;
+    static bool over = false;
+    static DWORD start = 0;
+    if (over || OldParts().empty()) { return false; }
+    if (!started) {
+        started = true;
+        start = GetTickCount();
+    }
+    over = g_open || InLobby() || GetTickCount() - start > kBannerMs;
+    return !over;
 }
 
 // Tells the player when someone with the mod shares a lobby with them, and when rollback won't work.
@@ -633,6 +651,10 @@ void LobbyTab() {
 }
 
 void MenuTab() {
+    if (!OldParts().empty()) {
+        DrawUpdateText(OldParts());
+        ImGui::Separator();
+    }
     ImGui::Text("Menu key: %s", KeyName(g_settings.menu_key).c_str());
     ImGui::SameLine();
     if (g_picking_key) {
@@ -642,6 +664,8 @@ void MenuTab() {
     }
     Slider("Menu size", g_settings.menu_scale, kSmallestScale, kLargestScale, "%d%%");
     Checkbox("Tell me when a player with the mod is in my lobby", g_settings.notifications);
+    Checkbox("Check for updates when the game starts", g_settings.check_updates);
+    ImGui::TextDisabled("This asks GitHub for the version of the latest release. It never installs anything.");
 }
 
 #if BSR_TESTS
@@ -974,7 +998,8 @@ void MenuDraw(HDC device_context) {
     last = now;
     const bool wins = MatchWinsUpdate();
     const auto round = CurrentConnection();
-    if (!g_open && g_notes.empty() && !RematchVisible() && !wins && !round) {
+    const bool update = UpdateBannerVisible();
+    if (!g_open && g_notes.empty() && !RematchVisible() && !wins && !round && !update) {
         imgui_io.ClearInputKeys();
         return;  // nothing to show: leave the game's frame alone
     }
@@ -995,6 +1020,7 @@ void MenuDraw(HDC device_context) {
     if (round) {
         DrawConnection(ImGui::GetBackgroundDrawList(), imgui_io.DisplaySize, round->ping_ms, round->rollback_ticks);
     }
+    if (update) { DrawUpdateBanner(OldParts()); }
     RematchDraw();
     DrawNotes();
     ImGui::Render();

@@ -15,6 +15,7 @@ struct Settings {
     // [menu]
     std::atomic<int> menu_key{kF1};  // virtual key code
     std::atomic<bool> notifications{true};
+    std::atomic<bool> check_updates{true};  // when the game starts
     std::atomic<int> menu_scale{kUsualScale};  // percent
     std::atomic<int> menu_width{kUsualWidth}, menu_height{kUsualHeight};
 };

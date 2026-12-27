@@ -85,7 +85,7 @@ for CASE in normal missing blocked refused broken older newer off many crash cra
     [ "$CASE" != crashed ] || cp -r "$O/crash" "$D"  # the start after the crash
     mkdir -p "$E"
     cp "$O/game.exe" "$O/driver.dll" "$O/steam_api.dll" "$BUILD/winmm.dll" "$D/"
-    [ "$CASE" = crashed ] || printf '[netplay]\nmax_rollback=5\n' > "$D/bsrollback.ini"
+    [ "$CASE" = crashed ] || printf '[netplay]\nmax_rollback=5\n[menu]\ncheck_updates=0\n' > "$D/bsrollback.ini"
     ROLLBACK=$BUILD/bsim/extensions/bsim_rollback.dll
     case $CASE in
         normal) cp "$ROLLBACK" "$E/" ;;
